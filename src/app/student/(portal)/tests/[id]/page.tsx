@@ -142,6 +142,11 @@ export default async function StudentTestDetailPage({
         testId={test.id}
         title={test.title}
         subject={test.subject}
+        studentLabel={
+          data.student.student_code
+            ? `${data.student.full_name} • ${data.student.student_code}`
+            : data.student.full_name
+        }
         instructions={test.instructions}
         durationMinutes={test.duration_minutes}
         totalQuestions={test.total_questions}

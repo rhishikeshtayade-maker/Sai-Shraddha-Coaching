@@ -22,6 +22,7 @@ import {
 import { Alert } from "@/components/ui/alert";
 import { StudentAvatar } from "@/components/student/student-avatar";
 import { StudentProfileDetails } from "@/components/student/profile-details";
+import { PushAlertsToggle } from "@/components/pwa/push-alerts-toggle";
 
 export const dynamic = "force-dynamic";
 
@@ -123,6 +124,8 @@ export default async function StudentProfilePage() {
           );
         })}
       </div>
+
+      <PushAlertsToggle />
 
       {!student ? (
         <Alert variant="warning" title="Student Record Not Linked">

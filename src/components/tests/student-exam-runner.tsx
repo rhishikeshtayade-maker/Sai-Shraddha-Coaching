@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   Bookmark,
@@ -10,6 +11,7 @@ import {
   Clock,
   Play,
   Send,
+  ShieldAlert,
 } from "lucide-react";
 import {
   saveStudentAnswerAction,
@@ -43,6 +45,7 @@ interface StudentExamRunnerProps {
   testId: string;
   title: string;
   subject: string;
+  studentLabel?: string;
   instructions: string | null;
   durationMinutes: number;
   totalQuestions: number;
@@ -77,10 +80,26 @@ function formatCountdown(ms: number): string {
   return hrs > 0 ? `${pad(hrs)}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
 }
 
+const MAX_VIOLATION_STRIKES = 3;
+const VIOLATION_DEBOUNCE_MS = 1500;
+
+function tryEnterFullscreen() {
+  if (typeof document === "undefined") return;
+  const el = document.documentElement;
+  if (document.fullscreenElement) return;
+  const req = el.requestFullscreen;
+  if (typeof req === "function") {
+    Promise.resolve(req.call(el)).catch(() => {
+      // Ignore browsers/devices where Fullscreen API is unavailable or denied.
+    });
+  }
+}
+
 export function StudentExamRunner({
   testId,
   title,
   subject,
+  studentLabel,
   instructions,
   durationMinutes,
   totalQuestions,
@@ -104,6 +123,17 @@ export function StudentExamRunner({
   const [confirmSubmit, setConfirmSubmit] = React.useState(false);
   const [currentIdx, setCurrentIdx] = React.useState(0);
   const autoSubmittedRef = React.useRef(false);
+
+  // Anti-cheat proctoring state (client-side only during active attempts).
+  // TODO: Persist violation_count to test_attempts via a future additive migration
+  // and display it in TestResultsManager once the column is added to Supabase.
+  const [violationCount, setViolationCount] = React.useState(0);
+  const [warningModalOpen, setWarningModalOpen] = React.useState(false);
+  const [lastViolationReason, setLastViolationReason] = React.useState<string>("");
+  const lastViolationAtRef = React.useRef(0);
+  const violationCountRef = React.useRef(0);
+  const wasFullscreenRef = React.useRef(false);
+  const isExamActive = Boolean(activeAttempt && questions.length > 0);
 
   const [answers, setAnswers] = React.useState<Record<string, OptionKey | null>>(
     () => {
@@ -151,7 +181,93 @@ export function StudentExamRunner({
     return () => clearInterval(timer);
   }, [activeAttempt, handleAutoSubmit]);
 
+  // Anti-cheat: focus, tab-switch, fullscreen-exit, copy/cut/paste, contextmenu & shortcut lock
+  React.useEffect(() => {
+    if (!isExamActive || !activeAttempt) return;
+
+    function registerViolation(reason: string) {
+      if (autoSubmittedRef.current) return;
+      const now = Date.now();
+      if (now - lastViolationAtRef.current < VIOLATION_DEBOUNCE_MS) {
+        return;
+      }
+      lastViolationAtRef.current = now;
+
+      const nextCount = violationCountRef.current + 1;
+      violationCountRef.current = nextCount;
+      setViolationCount(nextCount);
+      setLastViolationReason(reason);
+
+      if (nextCount >= MAX_VIOLATION_STRIKES) {
+        setWarningModalOpen(false);
+        setError(
+          "Exam auto-submitted after 3 focus/tab-switch violations. Your saved answers have been recorded."
+        );
+        void handleAutoSubmit();
+      } else {
+        setWarningModalOpen(true);
+      }
+    }
+
+    function handleVisibilityChange() {
+      if (document.hidden) {
+        registerViolation("Tab switch or app backgrounded");
+      }
+    }
+
+    function handleWindowBlur() {
+      registerViolation("Window focus lost or external overlay opened");
+    }
+
+    function handleFullscreenChange() {
+      const isNowFullscreen = Boolean(document.fullscreenElement);
+      if (isNowFullscreen) {
+        wasFullscreenRef.current = true;
+      } else if (wasFullscreenRef.current) {
+        wasFullscreenRef.current = false;
+        registerViolation("Exited fullscreen exam mode");
+      }
+    }
+
+    function blockClipboardOrMenu(e: Event) {
+      e.preventDefault();
+    }
+
+    function handleKeyDown(e: KeyboardEvent) {
+      const key = e.key.toLowerCase();
+      const ctrlOrMeta = e.ctrlKey || e.metaKey;
+      if (
+        e.key === "F12" ||
+        (ctrlOrMeta && (key === "c" || key === "u" || key === "x")) ||
+        (ctrlOrMeta && e.shiftKey && key === "i")
+      ) {
+        e.preventDefault();
+      }
+    }
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("blur", handleWindowBlur);
+    document.addEventListener("fullscreenchange", handleFullscreenChange);
+    document.addEventListener("copy", blockClipboardOrMenu);
+    document.addEventListener("cut", blockClipboardOrMenu);
+    document.addEventListener("paste", blockClipboardOrMenu);
+    document.addEventListener("contextmenu", blockClipboardOrMenu);
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("blur", handleWindowBlur);
+      document.removeEventListener("fullscreenchange", handleFullscreenChange);
+      document.removeEventListener("copy", blockClipboardOrMenu);
+      document.removeEventListener("cut", blockClipboardOrMenu);
+      document.removeEventListener("paste", blockClipboardOrMenu);
+      document.removeEventListener("contextmenu", blockClipboardOrMenu);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isExamActive, activeAttempt, handleAutoSubmit]);
+
   async function handleStartTest() {
+    tryEnterFullscreen();
     setBusy(true);
     setError(null);
     const res = await startStudentTestAttemptAction(testId);
@@ -238,8 +354,10 @@ export function StudentExamRunner({
     const answeredCount = questions.filter((item) => Boolean(answers[item.id])).length;
     const isLowTime = remainingMs <= 120_000;
 
+    const watermarkText = (studentLabel || title).trim();
+
     return (
-      <div className="space-y-5">
+      <div className="space-y-5 select-none">
         {error && <Alert variant="error">{error}</Alert>}
 
         {/* Sticky Timer Header (offset below h-14 shell header) */}
@@ -247,9 +365,17 @@ export function StudentExamRunner({
           <CardContent className="p-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="text-sm font-bold text-foreground truncate">{title}</p>
-              <p className="text-xs text-foreground-muted">
-                Answered {answeredCount} of {questions.length}
-              </p>
+              <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                <p className="text-xs text-foreground-muted">
+                  Answered {answeredCount} of {questions.length}
+                </p>
+                {violationCount > 0 && (
+                  <Badge variant="warning" className="text-[10px]">
+                    <AlertTriangle className="h-3 w-3 mr-1" aria-hidden="true" />
+                    Warnings: {violationCount}/{MAX_VIOLATION_STRIKES}
+                  </Badge>
+                )}
+              </div>
             </div>
 
             <div className="flex items-center gap-3">
@@ -279,7 +405,25 @@ export function StudentExamRunner({
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           {/* Question Card */}
-          <Card className="lg:col-span-8">
+          <Card className="relative overflow-hidden lg:col-span-8">
+            {/* Subtle diagonal watermark to deter photo sharing */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none select-none absolute inset-0 z-0 overflow-hidden opacity-[0.045]"
+            >
+              <div className="grid grid-cols-2 gap-12 -rotate-24 scale-125 py-6">
+                {Array.from({ length: 8 }).map((_, idx) => (
+                  <span
+                    key={idx}
+                    className="text-sm font-bold tracking-wider text-forest whitespace-nowrap text-center"
+                  >
+                    {watermarkText}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <div className="relative z-10">
             <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
               <div>
                 <CardTitle className="text-base">
@@ -378,6 +522,7 @@ export function StudentExamRunner({
                 </Button>
               </div>
             </CardContent>
+            </div>
           </Card>
 
           {/* Question Palette */}
@@ -439,6 +584,54 @@ export function StudentExamRunner({
           onConfirm={handleManualSubmit}
           onCancel={() => setConfirmSubmit(false)}
         />
+
+        {/* Blocking Anti-Cheat Warning Modal (Strikes 1 & 2) */}
+        {warningModalOpen && (
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="anti-cheat-warning-title"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/60 backdrop-blur-[2px] p-4"
+          >
+            <div className="w-full max-w-md rounded-2xl border border-danger/30 bg-surface p-6 shadow-2xl space-y-4">
+              <div className="flex items-start gap-3">
+                <div className="h-10 w-10 rounded-full bg-danger-soft text-danger flex items-center justify-center shrink-0">
+                  <ShieldAlert className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <h2
+                    id="anti-cheat-warning-title"
+                    className="text-base font-bold text-foreground"
+                  >
+                    Exam Warning {violationCount} of {MAX_VIOLATION_STRIKES}
+                  </h2>
+                  <p className="text-xs font-medium text-danger mt-0.5">
+                    {lastViolationReason || "Focus left the exam window"}
+                  </p>
+                </div>
+              </div>
+
+              <p className="text-sm text-foreground-secondary leading-relaxed">
+                Leaving the exam window, switching tabs, or using external
+                overlays/search tools is prohibited during an active exam. On
+                warning {MAX_VIOLATION_STRIKES} of {MAX_VIOLATION_STRIKES}, your
+                exam will be submitted automatically with your current saved
+                answers.
+              </p>
+
+              <Button
+                type="button"
+                className="w-full"
+                onClick={() => {
+                  tryEnterFullscreen();
+                  setWarningModalOpen(false);
+                }}
+              >
+                Return to Exam
+              </Button>
+            </div>
+          </div>
+        )}
       </div>
     );
   }

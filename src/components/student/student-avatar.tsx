@@ -1,3 +1,5 @@
+"use client";
+
 import * as React from "react";
 
 interface StudentAvatarProps {
@@ -26,21 +28,29 @@ export function StudentAvatar({
   photoUrl,
   size = "md",
 }: StudentAvatarProps) {
-  if (photoUrl) {
+  const normalizedUrl = photoUrl?.trim() || "";
+  const [failedUrl, setFailedUrl] = React.useState<string | null>(null);
+
+  const showImage = Boolean(normalizedUrl) && failedUrl !== normalizedUrl;
+
+  if (showImage) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
-        src={photoUrl}
+        src={normalizedUrl}
         alt={name}
-        className={`${sizeClasses[size]} rounded-full object-cover border border-sage-border shrink-0 bg-sage-soft`}
+        referrerPolicy="no-referrer"
+        onError={() => setFailedUrl(normalizedUrl)}
+        className={`${sizeClasses[size]} rounded-full object-cover border border-white/25 shrink-0 bg-forest`}
       />
     );
   }
 
   return (
     <div
-      aria-hidden="true"
-      className={`${sizeClasses[size]} rounded-full bg-sage-soft border border-sage-border text-forest font-bold flex items-center justify-center shrink-0`}
+      role="img"
+      aria-label={name}
+      className={`${sizeClasses[size]} rounded-full bg-forest border border-white/25 text-white font-bold flex items-center justify-center shrink-0 select-none`}
     >
       {getInitials(name)}
     </div>

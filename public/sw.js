@@ -8,7 +8,7 @@
  *   navigation requests.
  */
 
-const CACHE_NAME = "sai-shraddha-static-v3";
+const CACHE_NAME = "sai-shraddha-static-v4";
 const PRECACHE_ASSETS = [
   "/icons/icon-192.png",
   "/icons/icon-512.png",
@@ -111,4 +111,80 @@ self.addEventListener("fetch", (event) => {
       )
     );
   }
+});
+
+// Web Push lock-screen notification handler
+self.addEventListener("push", (event) => {
+  if (!event.data) return;
+
+  let payload = {
+    title: "Sai Shraddha Coaching",
+    body: "You have a new update.",
+    url: "/student/dashboard",
+  };
+
+  try {
+    const parsed = event.data.json();
+    if (parsed && typeof parsed === "object") {
+      payload = {
+        title:
+          typeof parsed.title === "string" && parsed.title.trim()
+            ? parsed.title
+            : payload.title,
+        body:
+          typeof parsed.body === "string" && parsed.body.trim()
+            ? parsed.body
+            : typeof parsed.message === "string" && parsed.message.trim()
+            ? parsed.message
+            : payload.body,
+        url:
+          typeof parsed.url === "string" && parsed.url.startsWith("/student")
+            ? parsed.url
+            : payload.url,
+      };
+    }
+  } catch {
+    const text = event.data.text();
+    if (text && text.trim()) {
+      payload.body = text.trim();
+    }
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      data: { url: payload.url },
+    })
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const rawUrl = event.notification?.data?.url;
+  const targetPath =
+    typeof rawUrl === "string" && rawUrl.startsWith("/student")
+      ? rawUrl
+      : "/student/dashboard";
+  const targetUrl = new URL(targetPath, self.location.origin).href;
+
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: "window", includeUncontrolled: true })
+      .then((clientList) => {
+        for (const client of clientList) {
+          if (client.url.startsWith(self.location.origin) && "focus" in client) {
+            if ("navigate" in client) {
+              return client.navigate(targetUrl).then((c) => (c ? c.focus() : undefined));
+            }
+            return client.focus();
+          }
+        }
+        if (self.clients.openWindow) {
+          return self.clients.openWindow(targetUrl);
+        }
+        return undefined;
+      })
+  );
 });

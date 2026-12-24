@@ -211,6 +211,61 @@ export async function recordStudentPaymentAction(
     idempotent_replay?: boolean;
   };
 
+  // Best-effort in-app notification to the specific student (never fail payment save).
+  if (!res.idempotent_replay) {
+    try {
+      const { data: accountRow } = await auth.supabase
+        .from("student_fee_accounts")
+        .select("student_id")
+        .eq("id", v.feeAccountId)
+        .eq("institute_id", auth.instituteId)
+        .maybeSingle();
+
+      if (accountRow?.student_id) {
+        const { data: studentRow } = await auth.supabase
+          .from("students")
+          .select("profile_id")
+          .eq("id", accountRow.student_id)
+          .eq("institute_id", auth.instituteId)
+          .maybeSingle();
+
+        if (studentRow?.profile_id) {
+          const { buildFeePaymentNotification } = await import(
+            "@/lib/notifications/student-notifications"
+          );
+          const built = buildFeePaymentNotification({
+            paymentId: res.payment_id,
+            amount: v.amount,
+            receiptNumber: res.receipt_number,
+            paymentDate: v.paymentDate,
+          });
+          const { error: notifError } = await auth.supabase
+            .from("notifications")
+            .upsert(
+              {
+                institute_id: auth.instituteId,
+                recipient_profile_id: studentRow.profile_id,
+                ...built,
+              },
+              {
+                onConflict: "recipient_profile_id,dedupe_key",
+                ignoreDuplicates: true,
+              }
+            );
+          if (notifError) {
+            console.error(
+              "[fees:notifications] payment insert failed:",
+              notifError.code,
+              notifError.message
+            );
+          }
+        }
+      }
+    } catch (err) {
+      console.error("[fees:notifications] payment unexpected error:", err);
+    }
+  }
+
   revalidateFeePaths();
   return {
     success: true,
@@ -221,6 +276,103 @@ export async function recordStudentPaymentAction(
       idempotentReplay: Boolean(res.idempotent_replay),
     },
   };
+}
+
+export async function sendFeeReminderAction(
+  feeAccountId: string
+): Promise<ActionResult> {
+  if (!z.string().uuid().safeParse(feeAccountId).success) {
+    return { success: false, error: "Invalid fee account ID." };
+  }
+
+  const auth = await getAuthorizedAdminForAction();
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  const [{ data: acc, error: accErr }, { data: paymentRows }] =
+    await Promise.all([
+      auth.supabase
+        .from("student_fee_accounts")
+        .select(
+          "id, student_id, final_amount, status, fee_structures ( name )"
+        )
+        .eq("id", feeAccountId)
+        .eq("institute_id", auth.instituteId)
+        .maybeSingle(),
+      auth.supabase
+        .from("payments")
+        .select("amount, status")
+        .eq("fee_account_id", feeAccountId)
+        .eq("institute_id", auth.instituteId)
+        .in("status", ["confirmed", "corrected"]),
+    ]);
+
+  if (accErr || !acc) {
+    return { success: false, error: "Fee account not found." };
+  }
+  if (acc.status === "cancelled") {
+    return { success: false, error: "Cannot send reminder for a cancelled account." };
+  }
+
+  const paid = (paymentRows ?? []).reduce(
+    (sum, p) => sum + Number(p.amount),
+    0
+  );
+  const outstanding = Math.max(Number(acc.final_amount) - paid, 0);
+  if (outstanding <= 0) {
+    return { success: false, error: "No outstanding balance due on this account." };
+  }
+
+  const { data: studentRow } = await auth.supabase
+    .from("students")
+    .select("profile_id")
+    .eq("id", acc.student_id)
+    .eq("institute_id", auth.instituteId)
+    .maybeSingle();
+
+  if (!studentRow?.profile_id) {
+    return {
+      success: false,
+      error: "This student has not linked an app account yet.",
+    };
+  }
+
+  const fs = Array.isArray(acc.fee_structures)
+    ? acc.fee_structures[0]
+    : acc.fee_structures;
+
+  const { getTodayIsoDateIST } = await import("@/lib/date-format");
+  const { buildFeeReminderNotification } = await import(
+    "@/lib/notifications/student-notifications"
+  );
+  const built = buildFeeReminderNotification({
+    feeAccountId: acc.id,
+    amountDue: outstanding,
+    reminderDate: getTodayIsoDateIST(),
+    structureName: fs?.name ?? null,
+  });
+
+  const { error: notifError } = await auth.supabase
+    .from("notifications")
+    .upsert(
+      {
+        institute_id: auth.instituteId,
+        recipient_profile_id: studentRow.profile_id,
+        ...built,
+      },
+      {
+        onConflict: "recipient_profile_id,dedupe_key",
+        ignoreDuplicates: true,
+      }
+    );
+
+  if (notifError) {
+    return {
+      success: false,
+      error: notifError.message || "Failed to send fee reminder.",
+    };
+  }
+
+  return { success: true };
 }
 
 export async function correctStudentPaymentAction(

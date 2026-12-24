@@ -33,6 +33,7 @@ async function assertTestStaffAccess(
       role: "admin" | "tutor";
       test: {
         id: string;
+        title: string;
         batch_id: string;
         class_id: string;
         status: string;
@@ -54,7 +55,7 @@ async function assertTestStaffAccess(
   const { data: test, error } = await auth.supabase
     .from("tests")
     .select(
-      "id, batch_id, class_id, status, test_type, total_marks, passing_marks, total_questions"
+      "id, title, batch_id, class_id, status, test_type, total_marks, passing_marks, total_questions"
     )
     .eq("id", testId)
     .eq("institute_id", auth.instituteId)
@@ -479,6 +480,74 @@ export async function publishTestResultsAction(
     metadata: { published_at: nowIso },
   });
 
+  // Best-effort in-app notifications for each student with a linked profile.
+  try {
+    const { data: resultRows } = await access.supabase
+      .from("test_results")
+      .select("student_id, obtained_marks, total_marks")
+      .eq("test_id", testId)
+      .eq("institute_id", access.instituteId)
+      .not("published_at", "is", null);
+
+    const studentIds = Array.from(
+      new Set((resultRows ?? []).map((r) => r.student_id as string))
+    );
+    if (studentIds.length > 0) {
+      const { data: studentRows } = await access.supabase
+        .from("students")
+        .select("id, profile_id")
+        .in("id", studentIds)
+        .eq("institute_id", access.instituteId)
+        .not("profile_id", "is", null);
+
+      const profileByStudent = new Map(
+        (studentRows ?? [])
+          .filter((s) => Boolean(s.profile_id))
+          .map((s) => [s.id as string, s.profile_id as string])
+      );
+
+      const { buildTestResultNotification } = await import(
+        "@/lib/notifications/student-notifications"
+      );
+
+      const notifRows = (resultRows ?? [])
+        .map((r) => {
+          const recipientProfileId = profileByStudent.get(r.student_id);
+          if (!recipientProfileId) return null;
+          const built = buildTestResultNotification({
+            testId,
+            testTitle: access.test.title,
+            obtainedMarks: Number(r.obtained_marks),
+            totalMarks: Number(r.total_marks),
+          });
+          return {
+            institute_id: access.instituteId,
+            recipient_profile_id: recipientProfileId,
+            ...built,
+          };
+        })
+        .filter((row): row is NonNullable<typeof row> => row !== null);
+
+      if (notifRows.length > 0) {
+        const { error: notifError } = await access.supabase
+          .from("notifications")
+          .upsert(notifRows, {
+            onConflict: "recipient_profile_id,dedupe_key",
+            ignoreDuplicates: true,
+          });
+        if (notifError) {
+          console.error(
+            "[tests:notifications] publish insert failed:",
+            notifError.code,
+            notifError.message
+          );
+        }
+      }
+    }
+  } catch (err) {
+    console.error("[tests:notifications] publish unexpected error:", err);
+  }
+
   revalidateTestPaths(testId);
   return { success: true };
 }
@@ -699,6 +768,64 @@ export async function saveOfflineExamMarksAction(
     entity_id: access.test.id,
     metadata: { count: rows.length, published: parsed.data.publishNow },
   });
+
+  if (parsed.data.publishNow && rows.length > 0) {
+    try {
+      const studentIds = Array.from(new Set(rows.map((r) => r.student_id)));
+      const { data: studentRows } = await access.supabase
+        .from("students")
+        .select("id, profile_id")
+        .in("id", studentIds)
+        .eq("institute_id", access.instituteId)
+        .not("profile_id", "is", null);
+
+      const profileByStudent = new Map(
+        (studentRows ?? [])
+          .filter((s) => Boolean(s.profile_id))
+          .map((s) => [s.id as string, s.profile_id as string])
+      );
+
+      const { buildTestResultNotification } = await import(
+        "@/lib/notifications/student-notifications"
+      );
+
+      const notifRows = rows
+        .map((r) => {
+          const recipientProfileId = profileByStudent.get(r.student_id);
+          if (!recipientProfileId) return null;
+          const built = buildTestResultNotification({
+            testId: access.test.id,
+            testTitle: access.test.title,
+            obtainedMarks: Number(r.obtained_marks),
+            totalMarks: Number(r.total_marks),
+          });
+          return {
+            institute_id: access.instituteId,
+            recipient_profile_id: recipientProfileId,
+            ...built,
+          };
+        })
+        .filter((row): row is NonNullable<typeof row> => row !== null);
+
+      if (notifRows.length > 0) {
+        const { error: notifError } = await access.supabase
+          .from("notifications")
+          .upsert(notifRows, {
+            onConflict: "recipient_profile_id,dedupe_key",
+            ignoreDuplicates: true,
+          });
+        if (notifError) {
+          console.error(
+            "[tests:notifications] offline publish insert failed:",
+            notifError.code,
+            notifError.message
+          );
+        }
+      }
+    } catch (err) {
+      console.error("[tests:notifications] offline publish error:", err);
+    }
+  }
 
   revalidateTestPaths(access.test.id);
   return { success: true, data: { savedCount: rows.length } };

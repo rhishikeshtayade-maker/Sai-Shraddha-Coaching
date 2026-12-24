@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { FeesNav } from "@/components/fees/fees-nav";
+import { SendFeeReminderButton } from "@/components/fees/send-fee-reminder-button";
 
 export const dynamic = "force-dynamic";
 
@@ -192,13 +193,16 @@ export default async function AdminFeeStudentsPage({
                     </div>
 
                     {outstanding > 0 && acc.status !== "cancelled" && (
-                      <Link
-                        href={`/admin/fees/payments?accountId=${acc.id}`}
-                        className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-lg bg-forest text-white text-xs font-semibold hover:bg-forest-hover shrink-0"
-                      >
-                        <IndianRupee className="h-3.5 w-3.5" />
-                        <span>Record Payment</span>
-                      </Link>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <SendFeeReminderButton feeAccountId={acc.id} />
+                        <Link
+                          href={`/admin/fees/payments?accountId=${acc.id}`}
+                          className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-lg bg-forest text-white text-xs font-semibold hover:bg-forest-hover shrink-0"
+                        >
+                          <IndianRupee className="h-3.5 w-3.5" />
+                          <span>Record Payment</span>
+                        </Link>
+                      </div>
                     )}
                   </div>
 
