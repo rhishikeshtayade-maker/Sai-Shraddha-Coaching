@@ -120,7 +120,7 @@ BEGIN
   v_fees := v_fees + v_row_count;
 
   UPDATE public.fee_settings
-  SET next_receipt_sequence = 1,
+  SET next_receipt_number = 1,
       updated_at = NOW()
   WHERE institute_id = v_caller_institute_id;
 

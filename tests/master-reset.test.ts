@@ -16,7 +16,7 @@ test("master reset RPC migration enforces strict admin auth, confirmation phrase
   assert.match(sql, /v_caller_active IS DISTINCT FROM TRUE/);
   assert.match(sql, /trim\(COALESCE\(p_confirmation, ''\)\) <> 'RESET ALL DATA'/);
   assert.match(sql, /AND NOT \(id = v_caller_id AND role = 'admin'\)/);
-  assert.match(sql, /UPDATE public\.fee_settings[\s\S]*next_receipt_sequence = 1/);
+  assert.match(sql, /UPDATE public\.fee_settings[\s\S]*next_receipt_number = 1/);
   assert.match(sql, /REVOKE ALL ON FUNCTION public\.master_reset_institute_data\(TEXT\) FROM PUBLIC, anon, authenticated;/);
   assert.match(sql, /GRANT EXECUTE ON FUNCTION public\.master_reset_institute_data\(TEXT\) TO authenticated;/);
 
