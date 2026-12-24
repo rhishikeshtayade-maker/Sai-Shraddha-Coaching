@@ -259,6 +259,22 @@ export async function recordStudentPaymentAction(
               notifError.message
             );
           }
+
+          const { dispatchWebPushNotifications } = await import(
+            "@/lib/notifications/web-push"
+          );
+          await dispatchWebPushNotifications(
+            auth.supabase,
+            [
+              {
+                recipientProfileId: studentRow.profile_id,
+                title: built.title,
+                body: built.message,
+                url: built.link_url,
+              },
+            ],
+            "fees.payment"
+          );
         }
       }
     } catch (err) {
@@ -370,6 +386,26 @@ export async function sendFeeReminderAction(
       success: false,
       error: notifError.message || "Failed to send fee reminder.",
     };
+  }
+
+  try {
+    const { dispatchWebPushNotifications } = await import(
+      "@/lib/notifications/web-push"
+    );
+    await dispatchWebPushNotifications(
+      auth.supabase,
+      [
+        {
+          recipientProfileId: studentRow.profile_id,
+          title: built.title,
+          body: built.message,
+          url: built.link_url,
+        },
+      ],
+      "fees.reminder"
+    );
+  } catch (err) {
+    console.error("[fees:notifications] reminder push error:", err);
   }
 
   return { success: true };

@@ -12,6 +12,7 @@ import {
   type SubmitAttendanceInput,
 } from "@/lib/validations/attendance";
 import { buildAttendanceNotification } from "@/lib/notifications/attendance-notifications";
+import { dispatchWebPushNotifications } from "@/lib/notifications/web-push";
 import type { ActionResult } from "@/lib/auth/actions";
 
 export interface SubmitAttendanceResultData {
@@ -131,6 +132,17 @@ export async function submitBatchAttendanceAction(
               notifError.message
             );
           }
+
+          await dispatchWebPushNotifications(
+            auth.supabase,
+            notificationRows.map((row) => ({
+              recipientProfileId: row.recipient_profile_id,
+              title: row.title,
+              body: row.message,
+              url: row.link_url,
+            })),
+            "attendance.submit"
+          );
         }
       }
     }
@@ -276,6 +288,19 @@ export async function correctAttendanceRecordAction(
             notifError.message
           );
         }
+
+        await dispatchWebPushNotifications(
+          auth.supabase,
+          [
+            {
+              recipientProfileId: studentRow.profile_id,
+              title: built.title,
+              body: built.message,
+              url: built.link_url,
+            },
+          ],
+          "attendance.correct"
+        );
       }
     } catch (err) {
       console.error("[attendance:notifications] correction unexpected error:", err);

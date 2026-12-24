@@ -542,6 +542,20 @@ export async function publishTestResultsAction(
             notifError.message
           );
         }
+
+        const { dispatchWebPushNotifications } = await import(
+          "@/lib/notifications/web-push"
+        );
+        await dispatchWebPushNotifications(
+          access.supabase,
+          notifRows.map((row) => ({
+            recipientProfileId: row.recipient_profile_id,
+            title: row.title,
+            body: row.message,
+            url: row.link_url,
+          })),
+          "tests.publish"
+        );
       }
     }
   } catch (err) {
@@ -821,6 +835,20 @@ export async function saveOfflineExamMarksAction(
             notifError.message
           );
         }
+
+        const { dispatchWebPushNotifications } = await import(
+          "@/lib/notifications/web-push"
+        );
+        await dispatchWebPushNotifications(
+          access.supabase,
+          notifRows.map((row) => ({
+            recipientProfileId: row.recipient_profile_id,
+            title: row.title,
+            body: row.message,
+            url: row.link_url,
+          })),
+          "tests.offline_publish"
+        );
       }
     } catch (err) {
       console.error("[tests:notifications] offline publish error:", err);
