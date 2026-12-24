@@ -10,6 +10,7 @@ import {
   ManageAdminsSection,
   type InstituteAdminItem,
 } from "@/components/settings/manage-admins-section";
+import { MasterResetDangerZone } from "@/components/settings/master-reset-danger-zone";
 
 export const metadata: Metadata = {
   title: "Institute Profile",
@@ -82,6 +83,8 @@ export default async function InstituteSettingsPage() {
           admins={admins}
           loadError={adminsError ? adminsError.message : null}
         />
+
+        <MasterResetDangerZone instituteName={institute.name} />
       </div>
     </div>
   );
