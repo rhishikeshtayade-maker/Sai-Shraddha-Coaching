@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { GraduationCap, BookOpenCheck } from "lucide-react";
@@ -13,8 +13,8 @@ import { Button } from "@/components/ui/button";
 import { Alert } from "@/components/ui/alert";
 
 export function SignupForm() {
-  const router = useRouter();
   const [serverError, setServerError] = React.useState<string | null>(null);
+  const [signedUpEmail, setSignedUpEmail] = React.useState<string | null>(null);
 
   const {
     register,
@@ -55,13 +55,31 @@ export function SignupForm() {
         return;
       }
 
-      router.push("/login");
-      router.refresh();
+      setSignedUpEmail(values.email.trim());
     } catch (err) {
       setServerError(
         err instanceof Error ? err.message : "Unable to create account."
       );
     }
+  }
+
+  if (signedUpEmail) {
+    return (
+      <div className="space-y-4">
+        <Alert variant="success" title="Account created!">
+          Account created! Please check your email to verify, then sign in.
+        </Alert>
+        <p className="text-xs text-foreground-muted text-center break-all">
+          Verification link sent to <strong className="text-foreground">{signedUpEmail}</strong>
+        </p>
+        <Link
+          href="/login"
+          className="w-full h-10 px-4 inline-flex items-center justify-center rounded-lg text-sm font-semibold bg-forest text-white hover:bg-forest-hover transition-colors"
+        >
+          Go to Sign In
+        </Link>
+      </div>
+    );
   }
 
   return (

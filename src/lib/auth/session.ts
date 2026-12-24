@@ -150,13 +150,13 @@ export function getDefaultPortalPath(
     return "/onboarding";
   }
   if (profile.role === "student") {
-    return "/student/dashboard";
-  }
-  if (profile.role === "parent") {
-    return "/parent";
+    return "/student/profile";
   }
   if (profile.role === "tutor") {
     return "/teacher/dashboard";
+  }
+  if (profile.role !== "admin") {
+    return "/login?error=portal_unavailable";
   }
   return "/admin/dashboard";
 }
@@ -219,28 +219,6 @@ export async function requireStudentPortal(): Promise<
   }
 
   if (ctx.profile.role !== "student") {
-    redirect(getDefaultPortalPath(ctx.profile, ctx.institute));
-  }
-
-  return {
-    ...ctx,
-    institute: ctx.institute,
-  };
-}
-
-/**
- * Requires an authenticated parent linked to an institute.
- */
-export async function requireParentPortal(): Promise<
-  AuthenticatedContext & { institute: Institute }
-> {
-  const ctx = await requireAuth();
-
-  if (!ctx.institute || ctx.profile.role === "pending") {
-    redirect("/onboarding");
-  }
-
-  if (ctx.profile.role !== "parent") {
     redirect(getDefaultPortalPath(ctx.profile, ctx.institute));
   }
 

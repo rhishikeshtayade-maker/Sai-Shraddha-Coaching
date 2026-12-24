@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowLeft, ClipboardCheck, Layers } from "lucide-react";
 import { requireAdminWithInstitute } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
+import { formatClassLabel } from "@/lib/validations/class";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -18,7 +19,7 @@ import {
   type ExistingSessionSummary,
 } from "@/components/attendance/attendance-marker";
 
-export const instant = false;
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Mark Attendance",
@@ -56,7 +57,7 @@ export default async function AdminMarkAttendancePage({
   const [{ data: classRows }, { data: batchRows }] = await Promise.all([
     supabase
       .from("classes")
-      .select("id, name, section, academic_year")
+      .select("id, name, board, section, academic_year")
       .eq("institute_id", ctx.institute.id)
       .eq("status", "active")
       .is("deleted_at", null)
@@ -73,6 +74,7 @@ export default async function AdminMarkAttendancePage({
   const classes: AdminAttendanceClassOption[] = (classRows ?? []).map((c) => ({
     id: c.id,
     name: c.name,
+    board: c.board,
     section: c.section,
     academic_year: c.academic_year,
   }));
@@ -210,9 +212,7 @@ export default async function AdminMarkAttendancePage({
           <CardContent className="p-6">
             <EmptyState
               icon={Layers}
-              title={`Select a batch in ${selectedClass.name}${
-                selectedClass.section ? ` (${selectedClass.section})` : ""
-              }`}
+              title={`Select a batch in ${formatClassLabel(selectedClass)}`}
               description="Only batches assigned to this class are listed. Select a batch above to load its enrolled students."
             />
           </CardContent>
@@ -222,8 +222,7 @@ export default async function AdminMarkAttendancePage({
           <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 rounded-xl bg-sage/40 border border-sage-border">
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <Badge variant="sage">
-                {selectedClass.name}
-                {selectedClass.section ? ` (${selectedClass.section})` : ""}
+                {formatClassLabel(selectedClass)}
               </Badge>
               <span className="font-semibold text-foreground">
                 {selectedBatch.name}

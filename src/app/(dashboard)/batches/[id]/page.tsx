@@ -24,7 +24,7 @@ import {
 } from "@/components/batches/batch-student-code-card";
 import type { BatchWithSubject } from "@/types/database";
 
-export const instant = false;
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Batch Details",

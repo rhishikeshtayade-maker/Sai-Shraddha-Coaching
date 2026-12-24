@@ -54,6 +54,10 @@ export const studentFormSchema = z.object({
     .string()
     .trim()
     .url("Enter a valid photo URL (https://...)")
+    .refine(
+      (val) => /^https?:\/\//i.test(val),
+      "Photo URL must start with http:// or https://"
+    )
     .optional()
     .or(z.literal("")),
   notes: z
@@ -66,3 +70,15 @@ export const studentFormSchema = z.object({
 });
 
 export type StudentFormInput = z.infer<typeof studentFormSchema>;
+
+export const permanentDeleteStudentSchema = z.object({
+  studentId: z.string().uuid("Invalid student ID"),
+  confirmStudentCode: z
+    .string()
+    .trim()
+    .min(1, "Enter the Student ID to confirm permanent deletion"),
+});
+
+export type PermanentDeleteStudentInput = z.infer<
+  typeof permanentDeleteStudentSchema
+>;

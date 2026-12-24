@@ -7,6 +7,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   CLASS_PRESETS,
+  EDUCATION_BOARD_OPTIONS,
   classFormSchema,
   type ClassFormInput,
 } from "@/lib/validations/class";
@@ -47,7 +48,7 @@ export function ClassForm({
     resolver: zodResolver(classFormSchema),
     defaultValues: {
       name: defaultValues?.name ?? "",
-      section: defaultValues?.section ?? "",
+      board: defaultValues?.board ?? undefined,
       academicYear: defaultValues?.academicYear ?? defaultAcademicYear,
       status: defaultValues?.status ?? "active",
     },
@@ -117,11 +118,15 @@ export function ClassForm({
           {...register("name")}
         />
 
-        <Input
-          label="Section"
-          placeholder="Optional (e.g. A, B, C)"
-          error={errors.section?.message}
-          {...register("section")}
+        <Select
+          label="Education Board"
+          required
+          options={[
+            { value: "", label: "Select Education Board" },
+            ...EDUCATION_BOARD_OPTIONS,
+          ]}
+          error={errors.board?.message}
+          {...register("board")}
         />
 
         <Input

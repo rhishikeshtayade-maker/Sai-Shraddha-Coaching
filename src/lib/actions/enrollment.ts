@@ -207,7 +207,6 @@ export async function redeemEnrollmentCodeAction(
   revalidatePath("/student");
   revalidatePath("/student/dashboard");
   revalidatePath("/teacher/dashboard");
-  revalidatePath("/parent");
   revalidatePath("/dashboard");
   revalidatePath("/admin/dashboard");
 

@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { ClassForm } from "@/components/classes/class-form";
 
-export const instant = false;
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Create Class",
@@ -19,7 +19,7 @@ export default async function NewClassPage() {
     <div className="space-y-6">
       <PageHeader
         title="Create New Class"
-        description="Create an academic class (e.g. Class 8, Class 10) with optional section and academic year."
+        description="Create an academic class (e.g. Class 8, Class 10) with an education board and academic year."
         actions={
           <Link
             href="/admin/classes"

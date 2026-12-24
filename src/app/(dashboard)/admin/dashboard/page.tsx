@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
+import { formatDateIST, formatDateTimeIST } from "@/lib/date-format";
 import {
   Users,
   UserCheck,
@@ -16,6 +17,17 @@ import {
 } from "lucide-react";
 import { requireAdminWithInstitute } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
+import {
+  calculateMonthlyCollectedFees,
+  formatINR,
+  getCalendarMonthBounds,
+} from "@/lib/fees/currency";
+import {
+  calculatePendingFees,
+  countTodayAttendance,
+  countUpcomingTests,
+  getTodayIsoDateInTimeZone,
+} from "@/lib/dashboard/metrics";
 import { formatTime12h } from "@/lib/validations/batch";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -23,7 +35,7 @@ import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { AuditLog, BatchWithSubject, DayOfWeek } from "@/types/database";
 
-export const instant = false;
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Dashboard",
@@ -56,22 +68,35 @@ export default async function DashboardPage() {
   const ctx = await requireAdminWithInstitute();
   const supabase = await createClient();
 
+  const instituteTimeZone = ctx.institute.timezone || "Asia/Kolkata";
+  const now = new Date();
+  const todayIsoDate = getTodayIsoDateInTimeZone(now, instituteTimeZone);
+  const { monthStart, monthEnd } = getCalendarMonthBounds(
+    now,
+    instituteTimeZone
+  );
+
   const weekdayShort = new Intl.DateTimeFormat("en-US", {
     weekday: "short",
-    timeZone: ctx.institute.timezone || "Asia/Kolkata",
+    timeZone: instituteTimeZone,
   })
-    .format(new Date())
+    .format(now)
     .toLowerCase();
 
   const todayDayCode: DayOfWeek =
     JS_DAY_TO_CODE.find((d) => weekdayShort.startsWith(d)) ??
-    JS_DAY_TO_CODE[new Date().getDay()];
+    JS_DAY_TO_CODE[now.getDay()];
 
   const [
     { count: activeStudentCount },
     { count: activeBatchCount },
     { data: todayBatchRows },
     { data: recentLogs },
+    { data: monthlyPaymentRows, error: monthlyFeesError },
+    { data: todayAttendanceRows, error: attendanceError },
+    { data: feeAccountRows, error: feeAccountsError },
+    { data: allConfirmedPayments, error: allPaymentsError },
+    { data: upcomingTestRows, error: testsError },
   ] = await Promise.all([
     supabase
       .from("students")
@@ -99,12 +124,63 @@ export default async function DashboardPage() {
       .eq("institute_id", ctx.institute.id)
       .order("created_at", { ascending: false })
       .limit(6),
+    supabase
+      .from("payments")
+      .select("amount, status, payment_date")
+      .eq("institute_id", ctx.institute.id)
+      .in("status", ["confirmed", "corrected"])
+      .gte("payment_date", monthStart)
+      .lte("payment_date", monthEnd),
+    supabase
+      .from("attendance_records")
+      .select("status, attendance_sessions!inner ( attendance_date )")
+      .eq("institute_id", ctx.institute.id)
+      .eq("attendance_sessions.attendance_date", todayIsoDate),
+    supabase
+      .from("student_fee_accounts")
+      .select("id, final_amount, status")
+      .eq("institute_id", ctx.institute.id)
+      .neq("status", "cancelled"),
+    supabase
+      .from("payments")
+      .select("fee_account_id, amount, status")
+      .eq("institute_id", ctx.institute.id)
+      .in("status", ["confirmed", "corrected"]),
+    supabase
+      .from("tests")
+      .select(
+        "id, title, subject, test_type, status, exam_date, starts_at, ends_at, total_marks, deleted_at"
+      )
+      .eq("institute_id", ctx.institute.id)
+      .is("deleted_at", null)
+      .in("status", ["scheduled", "published"])
+      .order("created_at", { ascending: false }),
   ]);
 
   const totalStudents = activeStudentCount ?? 0;
   const activeBatches = activeBatchCount ?? 0;
   const todaysBatches = (todayBatchRows ?? []) as BatchWithSubject[];
   const logs = (recentLogs ?? []) as AuditLog[];
+  const monthlyFeesCollected = monthlyFeesError
+    ? 0
+    : calculateMonthlyCollectedFees(
+        monthlyPaymentRows ?? [],
+        monthStart,
+        monthEnd
+      );
+  const { present: presentToday, absent: absentToday } = attendanceError
+    ? { present: 0, absent: 0 }
+    : countTodayAttendance(todayAttendanceRows ?? []);
+  const pendingFeesError = Boolean(feeAccountsError || allPaymentsError);
+  const pendingFeesAmount = pendingFeesError
+    ? 0
+    : calculatePendingFees(feeAccountRows ?? [], allConfirmedPayments ?? []);
+  const allActiveTests = upcomingTestRows ?? [];
+  const publishedTestRows = allActiveTests.filter((t) => t.status === "published");
+  const upcomingTestsCount = testsError
+    ? 0
+    : countUpcomingTests(publishedTestRows, now, instituteTimeZone);
+  const upcomingTestsList = testsError ? [] : allActiveTests.slice(0, 6);
 
   const kpiCards = [
     {
@@ -120,17 +196,27 @@ export default async function DashboardPage() {
     },
     {
       label: "Present Today",
-      value: "0",
-      helper: "Attendance unlocks in Phase 3",
+      value: attendanceError ? "—" : String(presentToday),
+      helper: attendanceError
+        ? "Unable to load today's attendance"
+        : presentToday === 0 && absentToday === 0
+        ? "No attendance recorded today"
+        : "Marked present today",
       icon: UserCheck,
       tone: "success" as const,
+      href: "/admin/attendance",
     },
     {
       label: "Absent Today",
-      value: "0",
-      helper: "Attendance unlocks in Phase 3",
+      value: attendanceError ? "—" : String(absentToday),
+      helper: attendanceError
+        ? "Unable to load today's attendance"
+        : presentToday === 0 && absentToday === 0
+        ? "No attendance recorded today"
+        : "Marked absent today",
       icon: UserX,
       tone: "danger" as const,
+      href: "/admin/attendance",
     },
     {
       label: "Active Batches",
@@ -145,24 +231,39 @@ export default async function DashboardPage() {
     },
     {
       label: "Fees Collected (Month)",
-      value: "₹0",
-      helper: "Fees module unlocks in Phase 5",
+      value: monthlyFeesError ? "—" : formatINR(monthlyFeesCollected),
+      helper: monthlyFeesError
+        ? "Unable to load monthly collections"
+        : monthlyFeesCollected === 0
+        ? "No collections recorded this month"
+        : "Collected this month",
       icon: IndianRupee,
-      tone: "forest" as const,
+      tone: (monthlyFeesError ? "danger" : "forest") as "danger" | "forest",
+      href: "/admin/fees",
     },
     {
       label: "Pending Fees",
-      value: "₹0",
-      helper: "Fees module unlocks in Phase 5",
+      value: pendingFeesError ? "—" : formatINR(pendingFeesAmount),
+      helper: pendingFeesError
+        ? "Unable to load pending fees"
+        : pendingFeesAmount === 0
+        ? "All assigned fees settled"
+        : "Outstanding across active accounts",
       icon: Clock,
-      tone: "gold" as const,
+      tone: (pendingFeesError ? "danger" : "gold") as "danger" | "gold",
+      href: "/admin/fees",
     },
     {
       label: "Upcoming Tests",
-      value: "0",
-      helper: "Tests module unlocks in Phase 4",
+      value: testsError ? "—" : String(upcomingTestsCount),
+      helper: testsError
+        ? "Unable to load upcoming tests"
+        : upcomingTestsCount === 0
+        ? "No upcoming tests scheduled"
+        : "Published for today or later",
       icon: FileSpreadsheet,
-      tone: "sage" as const,
+      tone: (testsError ? "danger" : "sage") as "danger" | "sage",
+      href: "/admin/tests",
     },
   ];
 
@@ -296,18 +397,63 @@ export default async function DashboardPage() {
               <div>
                 <CardTitle>Upcoming Tests</CardTitle>
                 <CardDescription>
-                  Scheduled assessments and result publishing queue
+                  Scheduled and published assessments for your institute
                 </CardDescription>
               </div>
-              <Badge variant="gold">Assessments</Badge>
+              <Link
+                href="/admin/tests"
+                className="text-xs font-semibold text-forest hover:underline shrink-0"
+              >
+                View all
+              </Link>
             </CardHeader>
             <CardContent>
-              <EmptyState
-                icon={FileSpreadsheet}
-                title="No upcoming tests scheduled"
-                description="Create tests, enter student marks, and publish results to parents once the Test Management module is enabled."
-                secondaryNote="Test Management unlocks in Phase 4"
-              />
+              {testsError ? (
+                <p className="text-sm text-danger">
+                  Unable to load scheduled tests right now.
+                </p>
+              ) : upcomingTestsList.length === 0 ? (
+                <EmptyState
+                  icon={FileSpreadsheet}
+                  title="No upcoming tests scheduled"
+                  description="Create tests, enter student marks, and publish results to students from Tests & Results."
+                  actionLabel="Manage Tests"
+                  actionHref="/admin/tests"
+                />
+              ) : (
+                <div className="divide-y divide-border">
+                  {upcomingTestsList.map((t) => {
+                    const displayDate = t.exam_date || t.starts_at;
+                    return (
+                      <Link
+                        key={t.id}
+                        href={`/admin/tests/${t.id}`}
+                        className="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3 hover:bg-surface-muted/40 rounded-md px-2 -mx-2 transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-foreground truncate">
+                            {t.title}
+                          </p>
+                          <p className="text-xs text-foreground-muted mt-0.5 truncate">
+                            {t.subject} •{" "}
+                            {t.test_type === "online_mcq"
+                              ? "Online MCQ"
+                              : "Offline Exam"}{" "}
+                            • {Number(t.total_marks)} marks
+                            {displayDate ? ` • ${formatDateIST(displayDate)}` : ""}
+                          </p>
+                        </div>
+                        <Badge
+                          variant={t.status === "published" ? "success" : "sage"}
+                          className="shrink-0 capitalize"
+                        >
+                          {t.status}
+                        </Badge>
+                      </Link>
+                    );
+                  })}
+                </div>
+              )}
             </CardContent>
           </Card>
         </div>
@@ -318,36 +464,36 @@ export default async function DashboardPage() {
             <CardHeader>
               <CardTitle>Quick Actions</CardTitle>
               <CardDescription>
-                Common student and batch operations
+                High-frequency daily coaching tasks
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-2.5">
               <Link
+                href="/admin/attendance/mark"
+                className="w-full inline-flex items-center justify-between px-3.5 py-2.5 rounded-lg border border-border-strong bg-surface hover:bg-surface-muted text-xs font-medium text-foreground transition-colors"
+              >
+                <span>Mark Attendance</span>
+                <ArrowUpRight className="h-4 w-4 text-forest" aria-hidden="true" />
+              </Link>
+              <Link
+                href="/admin/fees/payments"
+                className="w-full inline-flex items-center justify-between px-3.5 py-2.5 rounded-lg border border-border-strong bg-surface hover:bg-surface-muted text-xs font-medium text-foreground transition-colors"
+              >
+                <span>Record Payment</span>
+                <ArrowUpRight className="h-4 w-4 text-forest" aria-hidden="true" />
+              </Link>
+              <Link
                 href="/students/new"
                 className="w-full inline-flex items-center justify-between px-3.5 py-2.5 rounded-lg border border-border-strong bg-surface hover:bg-surface-muted text-xs font-medium text-foreground transition-colors"
               >
-                <span>Register a new student</span>
+                <span>Add Student</span>
                 <ArrowUpRight className="h-4 w-4 text-forest" aria-hidden="true" />
               </Link>
               <Link
-                href="/batches/new"
+                href="/admin/tests/new"
                 className="w-full inline-flex items-center justify-between px-3.5 py-2.5 rounded-lg border border-border-strong bg-surface hover:bg-surface-muted text-xs font-medium text-foreground transition-colors"
               >
-                <span>Create a new coaching batch</span>
-                <ArrowUpRight className="h-4 w-4 text-forest" aria-hidden="true" />
-              </Link>
-              <Link
-                href="/students"
-                className="w-full inline-flex items-center justify-between px-3.5 py-2.5 rounded-lg border border-border-strong bg-surface hover:bg-surface-muted text-xs font-medium text-foreground transition-colors"
-              >
-                <span>Browse student directory</span>
-                <ArrowUpRight className="h-4 w-4 text-forest" aria-hidden="true" />
-              </Link>
-              <Link
-                href="/settings/institute"
-                className="w-full inline-flex items-center justify-between px-3.5 py-2.5 rounded-lg border border-border-strong bg-surface hover:bg-surface-muted text-xs font-medium text-foreground transition-colors"
-              >
-                <span>Review institute profile</span>
+                <span>Create Test</span>
                 <ArrowUpRight className="h-4 w-4 text-forest" aria-hidden="true" />
               </Link>
             </CardContent>
@@ -375,10 +521,7 @@ export default async function DashboardPage() {
                         {ACTION_LABELS[log.action] ?? log.action}
                       </p>
                       <p className="text-[11px] text-foreground-muted mt-0.5">
-                        {new Date(log.created_at).toLocaleString("en-IN", {
-                          dateStyle: "medium",
-                          timeStyle: "short",
-                        })}
+                        {formatDateTimeIST(log.created_at)}
                       </p>
                     </li>
                   ))}

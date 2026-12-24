@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getSupabaseEnv } from "@/lib/supabase/env";
+import { canUserCreateInstitute } from "@/lib/auth/onboarding-guard";
 import {
   generateInstituteSlug,
   instituteOnboardingSchema,
@@ -54,25 +55,20 @@ export async function createInstituteAction(
     return { success: false, error: "You must be signed in to continue." };
   }
 
-  if (user.user_metadata?.account_intent === "student") {
-    return {
-      success: false,
-      error:
-        "Student accounts cannot create an institute. Please join using an institute-issued enrollment code.",
-    };
-  }
-
   const { data: callerProfile } = await supabase
     .from("profiles")
     .select("role")
     .eq("id", user.id)
     .maybeSingle();
 
-  if (callerProfile?.role === "student") {
+  const onboardingCheck = canUserCreateInstitute({
+    accountIntent: user.user_metadata?.account_intent,
+    profileRole: callerProfile?.role ?? null,
+  });
+  if (!onboardingCheck.allowed) {
     return {
       success: false,
-      error:
-        "Student accounts cannot create an institute. Please join using an institute-issued enrollment code.",
+      error: onboardingCheck.reason,
     };
   }
 

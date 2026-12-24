@@ -5,9 +5,10 @@ import { getAuthContext, getDefaultPortalPath } from "@/lib/auth/session";
 import { signOutAction } from "@/lib/auth/actions";
 import { AuthLayout } from "@/components/auth/auth-layout";
 import { LoginForm } from "@/components/auth/login-form";
+import { sanitizeRedirectPath } from "@/lib/auth/redirect";
 import { Alert } from "@/components/ui/alert";
 
-export const instant = false;
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Admin Login",
@@ -20,10 +21,15 @@ interface AdminLoginPageProps {
 const ERROR_MESSAGES: Record<string, string> = {
   auth_callback_failed: "Authentication link expired or invalid. Please sign in again.",
   oauth_cancelled: "Google sign-in was cancelled. You can try again below.",
-  supabase_not_configured: "Supabase environment variables are missing.",
+  supabase_not_configured:
+    "Authentication service is temporarily unavailable. Please contact the institute.",
   unauthorized_role: "Your account does not have administrator access.",
+  admin_only:
+    "Access denied. This login is for Admins only. Please use the Teacher or Student login.",
+  inactive_account:
+    "Your admin account is currently inactive. Please contact support.",
   profile_missing:
-    "Your account profile was not initialized. Please contact support or try again.",
+    "Your account profile could not be loaded. Please try signing in again or contact support.",
 };
 
 export default async function AdminLoginPage({ searchParams }: AdminLoginPageProps) {
@@ -73,8 +79,7 @@ export default async function AdminLoginPage({ searchParams }: AdminLoginPagePro
     ? ERROR_MESSAGES[params.error] ?? "Authentication failed. Please try again."
     : undefined;
 
-  const safeNext =
-    params.next && params.next.startsWith("/") ? params.next : "/admin/dashboard";
+  const safeNext = sanitizeRedirectPath(params.next, "/admin/dashboard");
 
   return (
     <AuthLayout
@@ -82,14 +87,21 @@ export default async function AdminLoginPage({ searchParams }: AdminLoginPagePro
       subtitle="Sign in to manage your coaching institute"
       footer={
         <div className="space-y-1.5">
-          <p>
-            Are you a student?{" "}
+          <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+            <Link href="/teacher/login" className="font-semibold text-forest hover:underline">
+              Teacher Login
+            </Link>
+            <span aria-hidden="true">•</span>
             <Link href="/student/login" className="font-semibold text-forest hover:underline">
-              Go to Student Login
+              Student Login
             </Link>
           </p>
           <p>
             New institute?{" "}
+            <Link href="/onboarding?mode=create-institute" className="font-semibold text-forest hover:underline">
+              Create New Institute
+            </Link>{" "}
+            or{" "}
             <Link href="/signup" className="font-semibold text-forest hover:underline">
               Create an account
             </Link>
@@ -97,7 +109,11 @@ export default async function AdminLoginPage({ searchParams }: AdminLoginPagePro
         </div>
       }
     >
-      <LoginForm nextPath={safeNext} initialError={initialError} />
+      <LoginForm
+        nextPath={safeNext}
+        initialError={initialError}
+        expectedRole="admin"
+      />
     </AuthLayout>
   );
 }

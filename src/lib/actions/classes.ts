@@ -30,7 +30,8 @@ export async function createClassAction(
     .insert({
       institute_id: auth.instituteId,
       name: v.name,
-      section: v.section || null,
+      board: v.board,
+      section: null,
       academic_year: v.academicYear,
       status: v.status,
     })
@@ -42,7 +43,7 @@ export async function createClassAction(
       return {
         success: false,
         error:
-          "An active class with this name, section, and academic year already exists.",
+          "An active class with this name, education board, and academic year already exists.",
       };
     }
     return {
@@ -59,7 +60,7 @@ export async function createClassAction(
     entity_id: created.id,
     metadata: {
       name: v.name,
-      section: v.section || null,
+      board: v.board,
       academic_year: v.academicYear,
     },
   });
@@ -94,7 +95,8 @@ export async function updateClassAction(
     .from("classes")
     .update({
       name: v.name,
-      section: v.section || null,
+      board: v.board,
+      section: null,
       academic_year: v.academicYear,
       status: v.status,
     })
@@ -107,7 +109,7 @@ export async function updateClassAction(
       return {
         success: false,
         error:
-          "Another active class with this name, section, and academic year already exists.",
+          "Another active class with this name, education board, and academic year already exists.",
       };
     }
     return { success: false, error: error.message };
@@ -128,7 +130,7 @@ export async function updateClassAction(
     action: "class.updated",
     entity_type: "classes",
     entity_id: classId,
-    metadata: { name: v.name, section: v.section || null, status: v.status },
+    metadata: { name: v.name, board: v.board, status: v.status },
   });
 
   revalidatePath("/admin/classes");
@@ -449,4 +451,79 @@ export async function removeBatchFromClassAction(
   revalidatePath("/batches");
   revalidatePath(`/batches/${batchId}`);
   return { success: true };
+}
+
+const deleteClassInputSchema = z.object({
+  classId: uuidSchema,
+  confirmationName: z.string().trim().min(1, "Class name confirmation is required"),
+});
+
+export async function deleteClassAction(input: {
+  classId: string;
+  confirmationName: string;
+}): Promise<
+  ActionResult<{
+    mode: "hard_delete" | "soft_delete";
+    removedEnrollments: number;
+    preservedBatches: number;
+    preservedAttendanceSessions: number;
+    preservedTests: number;
+    preservedFeeStructures: number;
+  }>
+> {
+  const parsed = deleteClassInputSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid class deletion request",
+    };
+  }
+
+  const auth = await getAuthorizedAdminForAction();
+  if (!auth.ok) {
+    return { success: false, error: auth.error };
+  }
+
+  const { classId, confirmationName } = parsed.data;
+  const { data, error } = await auth.supabase.rpc("delete_class_safely", {
+    p_class_id: classId,
+    p_confirmation_name: confirmationName,
+  });
+
+  if (error || !data) {
+    return {
+      success: false,
+      error: error?.message ?? "Failed to delete class.",
+    };
+  }
+
+  const res = data as {
+    mode?: "hard_delete" | "soft_delete";
+    removed_enrollments?: number;
+    preserved_batches?: number;
+    preserved_attendance_sessions?: number;
+    preserved_tests?: number;
+    preserved_fee_structures?: number;
+  };
+
+  revalidatePath("/admin/classes");
+  revalidatePath(`/admin/classes/${classId}`);
+  revalidatePath("/admin/dashboard");
+  revalidatePath("/batches");
+  revalidatePath("/students");
+  revalidatePath("/student/dashboard");
+  revalidatePath("/admin/fees");
+  revalidatePath("/admin/tests");
+
+  return {
+    success: true,
+    data: {
+      mode: res.mode ?? "soft_delete",
+      removedEnrollments: res.removed_enrollments ?? 0,
+      preservedBatches: res.preserved_batches ?? 0,
+      preservedAttendanceSessions: res.preserved_attendance_sessions ?? 0,
+      preservedTests: res.preserved_tests ?? 0,
+      preservedFeeStructures: res.preserved_fee_structures ?? 0,
+    },
+  };
 }

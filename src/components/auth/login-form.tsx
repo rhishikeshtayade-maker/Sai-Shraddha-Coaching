@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { createClient } from "@/lib/supabase/client";
@@ -11,14 +10,19 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Alert } from "@/components/ui/alert";
 import { GoogleSignInButton } from "@/components/auth/google-signin-button";
+import { sanitizeRedirectPath } from "@/lib/auth/redirect";
 
 interface LoginFormProps {
   nextPath?: string;
   initialError?: string;
+  expectedRole?: "admin" | "tutor" | "student";
 }
 
-export function LoginForm({ nextPath = "/dashboard", initialError }: LoginFormProps) {
-  const router = useRouter();
+export function LoginForm({
+  nextPath = "/dashboard",
+  initialError,
+  expectedRole,
+}: LoginFormProps) {
   const [serverError, setServerError] = React.useState<string | null>(
     initialError ?? null
   );
@@ -36,22 +40,68 @@ export function LoginForm({ nextPath = "/dashboard", initialError }: LoginFormPr
     setServerError(null);
     try {
       const supabase = createClient();
-      const { error } = await supabase.auth.signInWithPassword({
-        email: values.email,
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: values.email.trim(),
         password: values.password,
       });
 
       if (error) {
-        setServerError(error.message);
+        setServerError(error.message || "Invalid email or password.");
         return;
       }
 
-      const safeNext = nextPath.startsWith("/") ? nextPath : "/dashboard";
-      router.push(safeNext);
-      router.refresh();
+      if (!data.session) {
+        setServerError(
+          "Sign-in completed but no active session was returned. Please try again."
+        );
+        return;
+      }
+
+      if (expectedRole) {
+        const { data: profile, error: profileError } = await supabase
+          .from("profiles")
+          .select("role, is_active")
+          .eq("id", data.session.user.id)
+          .maybeSingle();
+
+        if (profileError || !profile || profile.role !== expectedRole) {
+          await supabase.auth.signOut();
+          const roleDenyMessage =
+            expectedRole === "admin"
+              ? "Access denied. This login is for Admins only. Please use the Teacher or Student login."
+              : expectedRole === "tutor"
+              ? "Access denied. This login is for Teachers only. Please use the Admin or Student login."
+              : "Access denied. This login is for Students only. Please use the Admin or Teacher login.";
+          setServerError(roleDenyMessage);
+          return;
+        }
+
+        if (profile.is_active !== true) {
+          await supabase.auth.signOut();
+          setServerError(
+            "Your account is currently inactive. Please contact your institute."
+          );
+          return;
+        }
+      }
+
+      // Use hard navigation instead of router.push() so Supabase auth cookies
+      // are sent cleanly to proxy.ts in standalone PWA mode on Cloudflare Workers.
+      const fallback =
+        expectedRole === "admin"
+          ? "/admin/dashboard"
+          : expectedRole === "tutor"
+          ? "/teacher/dashboard"
+          : expectedRole === "student"
+          ? "/student/profile"
+          : "/dashboard";
+      const safeNext = sanitizeRedirectPath(nextPath, fallback);
+      window.location.assign(safeNext);
     } catch (err) {
       setServerError(
-        err instanceof Error ? err.message : "Unable to sign in. Please try again."
+        err instanceof Error
+          ? err.message
+          : "Network error while signing in. Please try again."
       );
     }
   }
@@ -59,13 +109,13 @@ export function LoginForm({ nextPath = "/dashboard", initialError }: LoginFormPr
   return (
     <div className="space-y-5">
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
-        {serverError && <Alert variant="error">{serverError}</Alert>}
-
         <Input
           label="Email Address"
           type="email"
           autoComplete="email"
-          placeholder="tutor@institute.in"
+          autoCapitalize="none"
+          autoCorrect="off"
+          placeholder="you@example.com"
           required
           error={errors.email?.message}
           {...register("email")}
@@ -91,6 +141,8 @@ export function LoginForm({ nextPath = "/dashboard", initialError }: LoginFormPr
           </div>
         </div>
 
+        {serverError && <Alert variant="error">{serverError}</Alert>}
+
         <Button type="submit" className="w-full" isLoading={isSubmitting}>
           Sign In
         </Button>
@@ -104,7 +156,7 @@ export function LoginForm({ nextPath = "/dashboard", initialError }: LoginFormPr
         <div className="flex-grow border-t border-border" />
       </div>
 
-      <GoogleSignInButton nextPath={nextPath} />
+      <GoogleSignInButton nextPath={nextPath} expectedRole={expectedRole} />
     </div>
   );
 }

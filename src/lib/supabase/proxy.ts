@@ -6,9 +6,11 @@ const PUBLIC_PATHS = [
   "/",
   "/login",
   "/admin/login",
+  "/teacher/login",
   "/student/login",
   "/signup",
   "/forgot-password",
+  "/reset-password",
   "/auth/callback",
 ];
 
@@ -57,7 +59,7 @@ export async function updateSession(request: NextRequest) {
     } else if (pathname.startsWith("/student")) {
       loginUrl.pathname = "/student/login";
     } else if (pathname.startsWith("/teacher")) {
-      loginUrl.pathname = "/login";
+      loginUrl.pathname = "/teacher/login";
     } else {
       loginUrl.pathname = "/login";
     }

@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { getStudentPortalData } from "@/lib/student/portal-data";
 import { getNextScheduledClass } from "@/lib/student/next-class";
+import { getServerNowMs } from "@/lib/tests/grading";
 import { createClient } from "@/lib/supabase/server";
 import { formatTime12h } from "@/lib/validations/batch";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -22,7 +23,7 @@ import { Alert } from "@/components/ui/alert";
 import { StudentAvatar } from "@/components/student/student-avatar";
 import { StudentBatchCards } from "@/components/student/batch-cards";
 
-export const instant = false;
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Student Dashboard",
@@ -37,14 +38,36 @@ export default async function StudentDashboardPage() {
   let attendanceValue = "Not available yet";
   let attendanceHelper = "View attendance details";
   let attendancePlaceholder = true;
+  let upcomingTestsValue = "0";
+  let upcomingTestsHelper = "No active or upcoming tests";
+  let latestResultValue = "Not published yet";
+  let latestResultHelper = "View published results";
+  let latestResultPlaceholder = true;
 
   if (student) {
     const supabase = await createClient();
-    const { data: attRows } = await supabase
-      .from("attendance_records")
-      .select("status")
-      .eq("student_id", student.id)
-      .eq("institute_id", institute.id);
+    const [{ data: attRows }, { data: testRows }, { data: resRows }] =
+      await Promise.all([
+        supabase
+          .from("attendance_records")
+          .select("status")
+          .eq("student_id", student.id)
+          .eq("institute_id", institute.id),
+        supabase
+          .from("tests")
+          .select("id, status, ends_at")
+          .eq("institute_id", institute.id)
+          .is("deleted_at", null)
+          .in("status", ["scheduled", "published"]),
+        supabase
+          .from("test_results")
+          .select("obtained_marks, total_marks, percentage, published_at")
+          .eq("student_id", student.id)
+          .eq("institute_id", institute.id)
+          .not("published_at", "is", null)
+          .order("published_at", { ascending: false })
+          .limit(1),
+      ]);
 
     if (attRows && attRows.length > 0) {
       const present = attRows.filter((r) => r.status === "present").length;
@@ -52,6 +75,23 @@ export default async function StudentDashboardPage() {
       attendanceValue = `${pct}%`;
       attendanceHelper = `${present} / ${attRows.length} classes present`;
       attendancePlaceholder = false;
+    }
+
+    const nowMs = getServerNowMs();
+    const activeOrScheduled = (testRows ?? []).filter(
+      (t) => !t.ends_at || new Date(t.ends_at).getTime() > nowMs
+    );
+    upcomingTestsValue = String(activeOrScheduled.length);
+    upcomingTestsHelper =
+      activeOrScheduled.length === 0
+        ? "No active or upcoming tests"
+        : `${activeOrScheduled.length} test(s) available or scheduled`;
+
+    if (resRows && resRows.length > 0) {
+      const r = resRows[0];
+      latestResultValue = `${r.percentage}%`;
+      latestResultHelper = `${r.obtained_marks} / ${r.total_marks} marks`;
+      latestResultPlaceholder = false;
     }
   }
 
@@ -78,21 +118,20 @@ export default async function StudentDashboardPage() {
     },
     {
       label: "Upcoming Tests",
-      value: "Not available yet",
-      helper: "View test schedule",
+      value: upcomingTestsValue,
+      helper: upcomingTestsHelper,
       icon: FileSpreadsheet,
       tone: "bg-gold-soft text-gold",
       href: "/student/tests",
-      isPlaceholder: true,
     },
     {
       label: "Latest Result",
-      value: "Not available yet",
-      helper: "View published results",
+      value: latestResultValue,
+      helper: latestResultHelper,
       icon: Award,
       tone: "bg-forest-soft text-forest",
       href: "/student/tests",
-      isPlaceholder: true,
+      isPlaceholder: latestResultPlaceholder,
     },
   ];
 

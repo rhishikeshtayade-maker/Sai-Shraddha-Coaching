@@ -5,8 +5,9 @@ import { getAuthContext, getDefaultPortalPath } from "@/lib/auth/session";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { Card, CardContent } from "@/components/ui/card";
 import { Alert } from "@/components/ui/alert";
+import { InstituteLogo } from "@/components/brand/institute-logo";
 
-export const instant = false;
+export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
   const ctx = await getAuthContext();
@@ -21,11 +22,9 @@ export default async function HomePage() {
       <div className="w-full max-w-3xl mx-auto space-y-8">
         {/* Brand Header */}
         <div className="text-center space-y-2.5">
-          <div className="inline-flex items-center justify-center h-12 w-12 rounded-xl bg-forest text-white shadow-xs mx-auto">
-            <GraduationCap className="h-6 w-6" aria-hidden="true" />
-          </div>
+          <InstituteLogo size="lg" className="mx-auto" />
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-            GurukulDesk
+            Sai Shraddha Coaching
           </h1>
           <p className="text-sm text-foreground-muted">
             Select your portal to continue
@@ -33,9 +32,9 @@ export default async function HomePage() {
         </div>
 
         {!isConfigured && (
-          <Alert variant="warning" title="Supabase Not Configured">
-            Add <code>NEXT_PUBLIC_SUPABASE_URL</code> and{" "}
-            <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code> to <code>.env.local</code>.
+          <Alert variant="warning" title="Service Temporarily Unavailable">
+            Sign-in is temporarily unavailable while configuration is being
+            updated. Please try again shortly.
           </Alert>
         )}
 
@@ -97,7 +96,7 @@ export default async function HomePage() {
         </div>
 
         <p className="text-center text-sm text-foreground-muted">
-          New to GurukulDesk?{" "}
+          New to Sai Shraddha Coaching?{" "}
           <Link href="/signup" className="font-semibold text-forest hover:underline">
             Create an account
           </Link>

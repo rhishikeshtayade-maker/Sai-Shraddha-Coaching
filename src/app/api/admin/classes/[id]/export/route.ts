@@ -1,14 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthorizedAdminForAction } from "@/lib/auth/session";
-
-function escapeCsvCell(value: string | null | undefined): string {
-  const str = String(value ?? "");
-  if (/[",\r\n]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  return str;
-}
+import { escapeCsvCell } from "@/lib/csv";
 
 export async function GET(
   _request: Request,
@@ -26,7 +19,7 @@ export async function GET(
 
   const { data: cls } = await auth.supabase
     .from("classes")
-    .select("id, name, section, academic_year")
+    .select("id, name, board, section, academic_year")
     .eq("id", id)
     .eq("institute_id", auth.instituteId)
     .is("deleted_at", null)
@@ -87,7 +80,8 @@ export async function GET(
     .filter((line): line is string => line !== null);
 
   const csv = [header, ...lines].join("\r\n");
-  const safeFileName = `${cls.name}${cls.section ? `-${cls.section}` : ""}-${cls.academic_year}`
+  const qualifier = cls.board ?? cls.section;
+  const safeFileName = `${cls.name}${qualifier ? `-${qualifier}` : ""}-${cls.academic_year}`
     .toLowerCase()
     .replace(/[^a-z0-9-]+/g, "-");
 
@@ -96,6 +90,7 @@ export async function GET(
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="${safeFileName}-students.csv"`,
+      "Cache-Control": "private, no-store",
     },
   });
 }

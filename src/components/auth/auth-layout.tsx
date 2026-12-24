@@ -1,8 +1,8 @@
 import * as React from "react";
 import Link from "next/link";
-import { GraduationCap } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Alert } from "@/components/ui/alert";
+import { InstituteLogo } from "@/components/brand/institute-logo";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 
 interface AuthLayoutProps {
@@ -23,11 +23,9 @@ export function AuthLayout({ title, subtitle, children, footer }: AuthLayoutProp
             href="/"
             className="inline-flex items-center gap-2.5 text-forest hover:opacity-90 transition-opacity"
           >
-            <div className="h-10 w-10 rounded-xl bg-forest text-white flex items-center justify-center shadow-xs">
-              <GraduationCap className="h-5 w-5" aria-hidden="true" />
-            </div>
-            <span className="text-xl font-bold tracking-tight text-foreground">
-              GurukulDesk
+            <InstituteLogo size="md" />
+            <span className="text-lg font-bold tracking-tight text-foreground leading-tight">
+              Sai Shraddha Coaching
             </span>
           </Link>
           <h1 className="text-2xl font-bold text-foreground tracking-tight pt-2">
@@ -37,10 +35,9 @@ export function AuthLayout({ title, subtitle, children, footer }: AuthLayoutProp
         </div>
 
         {!isConfigured && (
-          <Alert variant="warning" title="Supabase Not Configured">
-            Add <code>NEXT_PUBLIC_SUPABASE_URL</code> and{" "}
-            <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code> to <code>.env.local</code>{" "}
-            before signing in. See <code>docs/ENVIRONMENT.md</code>.
+          <Alert variant="warning" title="Service Temporarily Unavailable">
+            Sign-in is temporarily unavailable while configuration is being
+            updated. Please try again shortly.
           </Alert>
         )}
 

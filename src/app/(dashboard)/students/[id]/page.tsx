@@ -12,9 +12,19 @@ import {
   StudentProfileTabs,
   type EnrolledBatchItem,
 } from "@/components/students/student-profile-tabs";
+import {
+  buildStudentAttendanceTabData,
+  buildStudentFeesTabData,
+  buildStudentTestsTabData,
+  type RawAttendanceRow,
+  type RawFeeAccountRow,
+  type RawFeeInstallmentRow,
+  type RawFeePaymentRow,
+  type RawTestResultRow,
+} from "@/lib/students/profile-tabs-data";
 import type { Student } from "@/types/database";
 
-export const instant = false;
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Student Profile",
@@ -54,7 +64,14 @@ export default async function StudentDetailPage({
 
   const student = studentData as Student;
 
-  const [{ data: enrollmentRows }, { data: activeCodeRow }] = await Promise.all([
+  const [
+    { data: enrollmentRows },
+    { data: activeCodeRow },
+    attendanceRes,
+    testsRes,
+    feeAccountsRes,
+    feePaymentsRes,
+  ] = await Promise.all([
     supabase
       .from("batch_students")
       .select(
@@ -87,7 +104,146 @@ export default async function StudentDetailPage({
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle(),
+    supabase
+      .from("attendance_records")
+      .select(
+        `
+        id,
+        student_id,
+        institute_id,
+        status,
+        attendance_sessions!inner (
+          id,
+          batch_id,
+          attendance_date,
+          batches!inner (
+            id,
+            name,
+            subjects ( name )
+          )
+        )
+      `
+      )
+      .eq("student_id", student.id)
+      .eq("institute_id", ctx.institute.id)
+      .order("created_at", { ascending: false })
+      .limit(100),
+    supabase
+      .from("test_results")
+      .select(
+        `
+        id,
+        test_id,
+        student_id,
+        institute_id,
+        obtained_marks,
+        total_marks,
+        percentage,
+        result_status,
+        published_at,
+        tests!inner (
+          id,
+          title,
+          subject,
+          test_type,
+          total_marks,
+          exam_date,
+          starts_at,
+          status,
+          deleted_at
+        )
+      `
+      )
+      .eq("student_id", student.id)
+      .eq("institute_id", ctx.institute.id)
+      .not("published_at", "is", null)
+      .is("tests.deleted_at", null)
+      .order("published_at", { ascending: false })
+      .limit(50),
+    supabase
+      .from("student_fee_accounts")
+      .select(
+        `
+        id,
+        student_id,
+        institute_id,
+        total_amount,
+        discount_amount,
+        final_amount,
+        status,
+        fee_structures ( name, payment_frequency, subject )
+      `
+      )
+      .eq("student_id", student.id)
+      .eq("institute_id", ctx.institute.id)
+      .order("created_at", { ascending: false })
+      .limit(50),
+    supabase
+      .from("payments")
+      .select(
+        `
+        id,
+        student_id,
+        institute_id,
+        fee_account_id,
+        amount,
+        payment_method,
+        payment_date,
+        transaction_reference,
+        status,
+        payment_receipts ( id, receipt_number, receipt_status )
+      `
+      )
+      .eq("student_id", student.id)
+      .eq("institute_id", ctx.institute.id)
+      .order("payment_date", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(100),
   ]);
+
+  const feeAccountIds = (feeAccountsRes.data ?? []).map((a) => a.id as string);
+  const feeInstallmentsRes =
+    feeAccountIds.length > 0 && !feeAccountsRes.error
+      ? await supabase
+          .from("fee_installments")
+          .select(
+            "id, institute_id, fee_account_id, installment_number, amount_due, amount_paid, due_date, status"
+          )
+          .in("fee_account_id", feeAccountIds)
+          .eq("institute_id", ctx.institute.id)
+          .order("due_date", { ascending: true })
+          .limit(200)
+      : { data: [], error: null };
+
+  const attendanceData = buildStudentAttendanceTabData({
+    rows: (attendanceRes.data ?? []) as unknown as RawAttendanceRow[],
+    studentId: student.id,
+    instituteId: ctx.institute.id,
+    error: attendanceRes.error ? attendanceRes.error.message : null,
+  });
+
+  const testsData = buildStudentTestsTabData({
+    rows: (testsRes.data ?? []) as unknown as RawTestResultRow[],
+    studentId: student.id,
+    instituteId: ctx.institute.id,
+    error: testsRes.error ? testsRes.error.message : null,
+  });
+
+  const feeLoadError =
+    feeAccountsRes.error?.message ??
+    feeInstallmentsRes.error?.message ??
+    feePaymentsRes.error?.message ??
+    null;
+
+  const feesData = buildStudentFeesTabData({
+    accounts: (feeAccountsRes.data ?? []) as unknown as RawFeeAccountRow[],
+    installments: (feeInstallmentsRes.data ??
+      []) as unknown as RawFeeInstallmentRow[],
+    payments: (feePaymentsRes.data ?? []) as unknown as RawFeePaymentRow[],
+    studentId: student.id,
+    instituteId: ctx.institute.id,
+    error: feeLoadError,
+  });
 
   const enrolledBatches: EnrolledBatchItem[] = (enrollmentRows ?? [])
     .map((row) => {
@@ -157,7 +313,13 @@ export default async function StudentDetailPage({
         }
       />
 
-      <StudentProfileTabs student={student} enrolledBatches={enrolledBatches} />
+      <StudentProfileTabs
+        student={student}
+        enrolledBatches={enrolledBatches}
+        attendanceData={attendanceData}
+        testsData={testsData}
+        feesData={feesData}
+      />
     </div>
   );
 }

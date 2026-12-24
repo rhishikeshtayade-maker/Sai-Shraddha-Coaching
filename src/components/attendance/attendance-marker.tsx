@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import { formatDateTimeIST } from "@/lib/date-format";
 import {
   CheckCircle2,
   XCircle,
@@ -204,11 +205,7 @@ export function AttendanceMarker({
             <div>
               <CardTitle>Attendance Already Submitted</CardTitle>
               <CardDescription>
-                Submitted on{" "}
-                {new Date(existingSession.submitted_at).toLocaleString("en-IN", {
-                  dateStyle: "medium",
-                  timeStyle: "short",
-                })}
+                Submitted on {formatDateTimeIST(existingSession.submitted_at)}
               </CardDescription>
             </div>
             <Badge variant="success">{existingSession.status}</Badge>

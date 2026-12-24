@@ -5,9 +5,10 @@ import { getAuthContext, getDefaultPortalPath } from "@/lib/auth/session";
 import { signOutAction } from "@/lib/auth/actions";
 import { AuthLayout } from "@/components/auth/auth-layout";
 import { LoginForm } from "@/components/auth/login-form";
+import { sanitizeRedirectPath } from "@/lib/auth/redirect";
 import { Alert } from "@/components/ui/alert";
 
-export const instant = false;
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Student Login",
@@ -20,10 +21,15 @@ interface StudentLoginPageProps {
 const ERROR_MESSAGES: Record<string, string> = {
   auth_callback_failed: "Authentication link expired or invalid. Please sign in again.",
   oauth_cancelled: "Google sign-in was cancelled. You can try again below.",
-  supabase_not_configured: "Supabase environment variables are missing.",
+  supabase_not_configured:
+    "Authentication service is temporarily unavailable. Please contact the institute.",
   unauthorized_role: "This login is for student accounts.",
+  student_only:
+    "Access denied. This login is for Students only. Please use the Admin or Teacher login.",
+  inactive_account:
+    "Your student account is currently inactive. Please contact your institute.",
   profile_missing:
-    "Your account profile was not initialized. Please try again.",
+    "Your account profile could not be loaded. Please try signing in again or contact your institute.",
 };
 
 export default async function StudentLoginPage({
@@ -31,7 +37,10 @@ export default async function StudentLoginPage({
 }: StudentLoginPageProps) {
   const ctx = await getAuthContext();
   if (ctx) {
-    if (ctx.profile.role === "student" || ctx.profile.role === "pending" || !ctx.institute) {
+    if (ctx.profile.role === "pending" || !ctx.institute) {
+      redirect("/onboarding?mode=student");
+    }
+    if (ctx.profile.role === "student") {
       redirect(getDefaultPortalPath(ctx.profile, ctx.institute));
     }
 
@@ -80,8 +89,7 @@ export default async function StudentLoginPage({
     ? ERROR_MESSAGES[params.error] ?? "Authentication failed. Please try again."
     : undefined;
 
-  const safeNext =
-    params.next && params.next.startsWith("/") ? params.next : "/student/dashboard";
+  const safeNext = sanitizeRedirectPath(params.next, "/student/profile");
 
   return (
     <AuthLayout
@@ -89,10 +97,13 @@ export default async function StudentLoginPage({
       subtitle="Sign in to view your batches, schedule, and academic records"
       footer={
         <div className="space-y-1.5">
-          <p>
-            Institute admin or tutor?{" "}
+          <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
             <Link href="/admin/login" className="font-semibold text-forest hover:underline">
-              Go to Admin Login
+              Admin Login
+            </Link>
+            <span aria-hidden="true">•</span>
+            <Link href="/teacher/login" className="font-semibold text-forest hover:underline">
+              Teacher Login
             </Link>
           </p>
           <p>
@@ -104,7 +115,11 @@ export default async function StudentLoginPage({
         </div>
       }
     >
-      <LoginForm nextPath={safeNext} initialError={initialError} />
+      <LoginForm
+        nextPath={safeNext}
+        initialError={initialError}
+        expectedRole="student"
+      />
     </AuthLayout>
   );
 }

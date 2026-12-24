@@ -9,12 +9,16 @@ import {
   User,
   ClipboardCheck,
   FileSpreadsheet,
+  IndianRupee,
   Menu,
   X,
   LogOut,
 } from "lucide-react";
 import { signOutAction } from "@/lib/auth/actions";
 import { StudentAvatar } from "@/components/student/student-avatar";
+import { InstituteLogo } from "@/components/brand/institute-logo";
+import { NotificationBell } from "@/components/notifications/notification-bell";
+import { InstallAppBanner } from "@/components/pwa/install-app-banner";
 import type { Institute } from "@/types/database";
 
 interface StudentShellProps {
@@ -48,6 +52,11 @@ const STUDENT_NAV_ITEMS = [
     icon: FileSpreadsheet,
   },
   {
+    href: "/student/fees",
+    label: "Fees & Receipts",
+    icon: IndianRupee,
+  },
+  {
     href: "/student/profile",
     label: "My Profile",
     icon: User,
@@ -67,19 +76,17 @@ export function StudentShell({
 
   const sidebarContent = (
     <div className="flex flex-col h-full bg-forest text-white">
-      {/* GurukulDesk Branding — Student Portal */}
+      {/* Sai Shraddha Coaching Branding — Student Portal */}
       <div className="px-4 py-5 border-b border-white/15">
         <Link
           href="/student/dashboard"
           onClick={() => setMobileMenuOpen(false)}
           className="flex items-center gap-3"
         >
-          <div className="h-9 w-9 rounded-lg bg-white/15 text-white flex items-center justify-center shrink-0 border border-white/20">
-            <GraduationCap className="h-5 w-5" aria-hidden="true" />
-          </div>
+          <InstituteLogo size="sm" className="border-white/30" />
           <div className="min-w-0">
             <p className="text-sm font-bold text-white tracking-tight truncate">
-              GurukulDesk
+              Sai Shraddha Coaching
             </p>
             <p className="text-[11px] text-white/75 truncate">
               Student Portal
@@ -152,25 +159,7 @@ export function StudentShell({
         {sidebarContent}
       </aside>
 
-      {/* Mobile Top Bar */}
-      <header className="lg:hidden sticky top-0 z-30 h-14 bg-forest text-white px-4 flex items-center justify-between">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(true)}
-            aria-label="Open navigation menu"
-            className="h-9 w-9 inline-flex items-center justify-center rounded-lg border border-white/20 text-white hover:bg-white/10 cursor-pointer"
-          >
-            <Menu className="h-5 w-5" aria-hidden="true" />
-          </button>
-          <span className="text-sm font-bold text-white truncate">
-            GurukulDesk — Student
-          </span>
-        </div>
-        <StudentAvatar name={studentName} photoUrl={photoUrl} size="sm" />
-      </header>
-
-      {/* Mobile Slide-Over Drawer */}
+      {/* Mobile / Tablet Slide-Over Drawer */}
       {mobileMenuOpen && (
         <div className="lg:hidden fixed inset-0 z-50 flex">
           <div
@@ -192,20 +181,53 @@ export function StudentShell({
         </div>
       )}
 
-      {/* Main Content */}
-      <main className="flex-1 min-w-0 pb-20 lg:pb-8">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-          {children}
-        </div>
-      </main>
+      {/* Main Content + Single Unified Top Header Bar */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        <header className="sticky top-0 z-30 h-14 bg-forest text-white border-b border-white/15 px-4 lg:px-8 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open navigation menu"
+              className="lg:hidden h-9 w-9 inline-flex items-center justify-center rounded-lg border border-white/20 text-white hover:bg-white/10 cursor-pointer shrink-0"
+            >
+              <Menu className="h-5 w-5" aria-hidden="true" />
+            </button>
+            <span className="lg:hidden text-sm font-bold text-white truncate">
+              Sai Shraddha Coaching
+            </span>
+            <span className="hidden lg:inline text-xs text-white/80 truncate">
+              {institute.name} • Academic Year {institute.academic_year}
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <NotificationBell inverted />
+            <div className="lg:hidden">
+              <StudentAvatar name={studentName} photoUrl={photoUrl} size="sm" />
+            </div>
+          </div>
+        </header>
+        <main className="flex-1 min-w-0 pb-24 lg:pb-8">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+            <InstallAppBanner />
+            {children}
+          </div>
+        </main>
+      </div>
 
-      {/* Mobile Bottom Navigation */}
+      {/* Mobile & Tablet Bottom Navigation */}
       <nav
         aria-label="Mobile student navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-surface border-t border-border h-16 px-2 flex items-center justify-around"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-surface border-t border-border pb-[env(safe-area-inset-bottom)] shadow-[0_-1px_6px_rgba(27,67,50,0.06)]"
       >
-        {[STUDENT_NAV_ITEMS[0], STUDENT_NAV_ITEMS[1], STUDENT_NAV_ITEMS[2], STUDENT_NAV_ITEMS[4]].map(
-          (item) => {
+        <div className="h-16 px-1 grid grid-cols-5 items-center">
+          {[
+            { href: "/student/dashboard", label: "Home", icon: LayoutDashboard },
+            { href: "/student/attendance", label: "Attendance", icon: ClipboardCheck },
+            { href: "/student/tests", label: "Tests", icon: FileSpreadsheet },
+            { href: "/student/fees", label: "Fees", icon: IndianRupee },
+            { href: "/student/profile", label: "Profile", icon: User },
+          ].map((item) => {
             const isActive =
               pathname === item.href || pathname.startsWith(`${item.href}/`);
             const Icon = item.icon;
@@ -213,16 +235,19 @@ export function StudentShell({
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex flex-col items-center justify-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-medium ${
-                  isActive ? "text-forest" : "text-foreground-muted"
+                aria-current={isActive ? "page" : undefined}
+                className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-lg text-[10px] font-medium transition-colors ${
+                  isActive
+                    ? "text-forest"
+                    : "text-foreground-muted hover:text-foreground"
                 }`}
               >
                 <Icon className="h-5 w-5" aria-hidden="true" />
-                <span className="truncate">{item.label}</span>
+                <span className="truncate max-w-full px-0.5">{item.label}</span>
               </Link>
             );
-          }
-        )}
+          })}
+        </div>
       </nav>
     </div>
   );

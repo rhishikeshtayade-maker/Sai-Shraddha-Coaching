@@ -20,6 +20,23 @@ export const DAY_LABELS: Record<string, string> = {
   sun: "Sun",
 };
 
+export const BATCH_SUBJECTS = [
+  "Maths",
+  "Science",
+  "History",
+  "Geography",
+  "Social Science",
+  "Marathi",
+  "Hindi",
+  "English",
+] as const;
+export type BatchSubject = (typeof BATCH_SUBJECTS)[number];
+
+export const BATCH_SUBJECT_OPTIONS = BATCH_SUBJECTS.map((subject) => ({
+  value: subject,
+  label: subject,
+}));
+
 const timeRegex = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
 
 export const batchFormSchema = z
@@ -40,11 +57,9 @@ export const batchFormSchema = z
       .uuid("Invalid academic class")
       .optional()
       .or(z.literal("")),
-    subjectName: z
-      .string()
-      .trim()
-      .min(1, "Subject is required")
-      .max(80, "Subject must be under 80 characters"),
+    subjectName: z.enum(BATCH_SUBJECTS, {
+      message: "Select Subject",
+    }),
     daysOfWeek: z
       .array(z.enum(["mon", "tue", "wed", "thu", "fri", "sat", "sun"]))
       .min(1, "Select at least one day of the week"),

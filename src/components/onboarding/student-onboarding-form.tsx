@@ -70,7 +70,7 @@ export function StudentOnboardingForm({
       return;
     }
 
-    router.push("/student/dashboard");
+    router.push("/student/profile");
     router.refresh();
   }
 

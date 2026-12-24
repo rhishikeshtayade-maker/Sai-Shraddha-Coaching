@@ -1,5 +1,6 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
+import { ServiceWorkerRegister } from "@/components/pwa/service-worker-register";
 import "./globals.css";
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -14,13 +15,35 @@ const jetbrainsMono = JetBrains_Mono({
   display: "swap",
 });
 
+export const viewport: Viewport = {
+  themeColor: "#1b4332",
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
+
 export const metadata: Metadata = {
   title: {
-    default: "GurukulDesk — Coaching Institute Management",
-    template: "%s | GurukulDesk",
+    default: "Sai Shraddha Coaching — Sai Shraddha Classes",
+    template: "%s | Sai Shraddha Coaching",
   },
   description:
-    "Structured coaching institute operations: students, batches, attendance, tests, fees, and parent communication.",
+    "Sai Shraddha Classes portal for students, batches, attendance, tests, fees, and academic operations.",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "Sai Shraddha",
+  },
+  icons: {
+    icon: [
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [
+      { url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+    ],
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -31,6 +54,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="min-h-full bg-background text-foreground flex flex-col">
         {children}
+        <ServiceWorkerRegister />
       </body>
     </html>
   );

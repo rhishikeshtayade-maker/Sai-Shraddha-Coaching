@@ -12,16 +12,13 @@ import {
   GraduationCap,
   Users,
   Layers,
-  CalendarDays,
   ClipboardCheck,
   FileSpreadsheet,
   IndianRupee,
-  BellRing,
-  MessageSquare,
   BarChart3,
 } from "lucide-react";
 import { signOutAction } from "@/lib/auth/actions";
-import { Badge } from "@/components/ui/badge";
+import { InstituteLogo } from "@/components/brand/institute-logo";
 import type { Institute, Profile } from "@/types/database";
 
 interface AppShellProps {
@@ -57,19 +54,55 @@ const ACTIVE_NAV_ITEMS = [
     icon: ClipboardCheck,
   },
   {
+    href: "/admin/tests",
+    label: "Tests & Results",
+    icon: FileSpreadsheet,
+  },
+  {
+    href: "/admin/fees",
+    label: "Fees & Payments",
+    icon: IndianRupee,
+  },
+  {
+    href: "/admin/fees/reports",
+    label: "Reports",
+    icon: BarChart3,
+  },
+  {
     href: "/settings/institute",
     label: "Institute Profile",
     icon: Building2,
   },
 ];
 
-const UPCOMING_MODULES = [
-  { label: "Tests & Results", icon: FileSpreadsheet, phase: "Phase 4" },
-  { label: "Fees & Payments", icon: IndianRupee, phase: "Phase 5" },
-  { label: "Fee Reminders", icon: BellRing, phase: "Phase 6" },
-  { label: "Parent Messages", icon: MessageSquare, phase: "Phase 6" },
-  { label: "Reports", icon: BarChart3, phase: "Phase 7" },
+const MOBILE_BOTTOM_NAV_ITEMS = [
+  {
+    href: "/admin/dashboard",
+    label: "Home",
+    icon: LayoutDashboard,
+  },
+  {
+    href: "/students",
+    label: "Students",
+    icon: Users,
+  },
+  {
+    href: "/admin/attendance",
+    label: "Attendance",
+    icon: ClipboardCheck,
+  },
 ];
+
+function isNavItemActive(pathname: string, href: string): boolean {
+  if (href === "/admin/fees") {
+    return (
+      pathname === "/admin/fees" ||
+      (pathname.startsWith("/admin/fees/") &&
+        !pathname.startsWith("/admin/fees/reports"))
+    );
+  }
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
 
 function getInitials(name: string, email: string): string {
   const source = name.trim() || email.trim() || "T";
@@ -91,9 +124,7 @@ export function AppShell({ profile, institute, children }: AppShellProps) {
       {/* Brand + Institute Header */}
       <div className="px-4 py-4 border-b border-border">
         <Link href="/admin/dashboard" className="flex items-center gap-2.5">
-          <div className="h-9 w-9 rounded-lg bg-forest text-white flex items-center justify-center shrink-0">
-            <GraduationCap className="h-5 w-5" aria-hidden="true" />
-          </div>
+          <InstituteLogo size="sm" />
           <div className="min-w-0">
             <p className="text-sm font-bold text-foreground tracking-tight truncate">
               {institute.name}
@@ -116,8 +147,7 @@ export function AppShell({ profile, institute, children }: AppShellProps) {
             Workspace
           </p>
           {ACTIVE_NAV_ITEMS.map((item) => {
-            const isActive =
-              pathname === item.href || pathname.startsWith(`${item.href}/`);
+            const isActive = isNavItemActive(pathname, item.href);
             const Icon = item.icon;
             return (
               <Link
@@ -136,32 +166,6 @@ export function AppShell({ profile, institute, children }: AppShellProps) {
               </Link>
             );
           })}
-        </div>
-
-        <div className="space-y-1">
-          <p className="px-2.5 text-[11px] font-semibold uppercase tracking-wider text-foreground-muted mb-2">
-            Upcoming Modules
-          </p>
-          <div className="space-y-0.5">
-            {UPCOMING_MODULES.map((mod) => {
-              const Icon = mod.icon;
-              return (
-                <div
-                  key={mod.label}
-                  aria-disabled="true"
-                  className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs text-foreground-muted/85 select-none"
-                >
-                  <span className="flex items-center gap-2.5 min-w-0">
-                    <Icon className="h-3.5 w-3.5 shrink-0 text-sage/70" aria-hidden="true" />
-                    <span className="truncate">{mod.label}</span>
-                  </span>
-                  <Badge variant="default" className="text-[10px] px-1.5 py-0">
-                    {mod.phase}
-                  </Badge>
-                </div>
-              );
-            })}
-          </div>
         </div>
       </nav>
 
@@ -252,33 +256,35 @@ export function AppShell({ profile, institute, children }: AppShellProps) {
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Mobile quick navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-surface border-t border-border h-16 px-4 flex items-center justify-around"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-surface border-t border-border pb-[env(safe-area-inset-bottom)] shadow-[0_-1px_6px_rgba(27,67,50,0.06)]"
       >
-        {ACTIVE_NAV_ITEMS.slice(0, 3).map((item) => {
-          const isActive =
-            pathname === item.href || pathname.startsWith(`${item.href}/`);
-          const Icon = item.icon;
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`flex flex-col items-center justify-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-medium ${
-                isActive ? "text-forest" : "text-foreground-muted"
-              }`}
-            >
-              <Icon className="h-5 w-5" aria-hidden="true" />
-              <span>{item.label}</span>
-            </Link>
-          );
-        })}
-        <button
-          type="button"
-          onClick={() => setMobileMenuOpen(true)}
-          className="flex flex-col items-center justify-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-medium text-foreground-muted cursor-pointer"
-        >
-          <Menu className="h-5 w-5" aria-hidden="true" />
-          <span>Modules</span>
-        </button>
+        <div className="h-16 px-2 grid grid-cols-4 items-center">
+          {MOBILE_BOTTOM_NAV_ITEMS.map((item) => {
+            const isActive = isNavItemActive(pathname, item.href);
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={isActive ? "page" : undefined}
+                className={`flex flex-col items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] font-medium transition-colors ${
+                  isActive ? "text-forest" : "text-foreground-muted hover:text-foreground"
+                }`}
+              >
+                <Icon className="h-5 w-5" aria-hidden="true" />
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(true)}
+            className="flex flex-col items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] font-medium text-foreground-muted hover:text-foreground cursor-pointer"
+          >
+            <Menu className="h-5 w-5" aria-hidden="true" />
+            <span>More</span>
+          </button>
+        </div>
       </nav>
     </div>
   );

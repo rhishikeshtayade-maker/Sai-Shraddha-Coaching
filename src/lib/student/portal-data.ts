@@ -49,35 +49,47 @@ export async function getStudentPortalData(): Promise<StudentPortalData> {
     };
   }
 
+  // Fetch batch_students flat (no `batches!inner`) so soft-deleted or
+  // RLS-filtered batches never silently break the student portal query.
   const { data: enrollmentRows } = await supabase
     .from("batch_students")
-    .select(
-      `
-      enrolled_at,
-      batches!inner (
-        id,
-        name,
-        class_grade,
-        days_of_week,
-        start_time,
-        end_time,
-        room,
-        deleted_at,
-        subjects ( name )
-      )
-    `
-    )
+    .select("batch_id, enrolled_at")
     .eq("student_id", student.id)
     .eq("institute_id", ctx.institute.id)
     .eq("status", "active")
     .order("enrolled_at", { ascending: false });
 
-  const baseBatches = (enrollmentRows ?? [])
-    .map((row) => {
-      const b = Array.isArray(row.batches) ? row.batches[0] : row.batches;
-      if (!b || b.deleted_at) return null;
+  const batchIds = Array.from(
+    new Set((enrollmentRows ?? []).map((row) => row.batch_id as string))
+  );
+
+  const batchMap = new Map<
+    string,
+    {
+      id: string;
+      name: string;
+      class_grade: string;
+      subject_name: string;
+      days_of_week: string[];
+      start_time: string;
+      end_time: string;
+      room: string | null;
+    }
+  >();
+
+  if (batchIds.length > 0) {
+    const { data: batchRows } = await supabase
+      .from("batches")
+      .select(
+        "id, name, class_grade, days_of_week, start_time, end_time, room, deleted_at, subjects ( name )"
+      )
+      .in("id", batchIds)
+      .eq("institute_id", ctx.institute.id);
+
+    for (const b of batchRows ?? []) {
+      if (b.deleted_at) continue;
       const subj = Array.isArray(b.subjects) ? b.subjects[0] : b.subjects;
-      return {
+      batchMap.set(b.id as string, {
         id: b.id as string,
         name: b.name as string,
         class_grade: b.class_grade as string,
@@ -86,6 +98,16 @@ export async function getStudentPortalData(): Promise<StudentPortalData> {
         start_time: b.start_time as string,
         end_time: b.end_time as string,
         room: (b.room as string | null) ?? null,
+      });
+    }
+  }
+
+  const baseBatches = (enrollmentRows ?? [])
+    .map((row) => {
+      const b = batchMap.get(row.batch_id as string);
+      if (!b) return null;
+      return {
+        ...b,
         enrolled_at: row.enrolled_at as string,
       };
     })

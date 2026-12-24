@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, BookOpenCheck, LogOut } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { requireTeacherPortal } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
-import { signOutAction } from "@/lib/auth/actions";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -14,7 +13,7 @@ import {
 } from "@/components/attendance/attendance-marker";
 import type { BatchWithSubject } from "@/types/database";
 
-export const instant = false;
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Mark Attendance — Teacher Portal",
@@ -129,36 +128,7 @@ export default async function TeacherBatchAttendancePage({
   }
 
   return (
-    <div className="min-h-screen bg-background">
-      <header className="border-b border-border bg-surface">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="h-9 w-9 rounded-lg bg-forest text-white flex items-center justify-center shrink-0">
-              <BookOpenCheck className="h-5 w-5" aria-hidden="true" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-foreground truncate">
-                {ctx.institute.name}
-              </p>
-              <p className="text-xs text-foreground-muted">
-                Attendance • {ctx.profile.full_name || "Teacher"}
-              </p>
-            </div>
-          </div>
-
-          <form action={signOutAction}>
-            <button
-              type="submit"
-              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md text-xs font-medium text-foreground-secondary hover:text-danger hover:bg-danger-soft border border-border bg-surface transition-colors cursor-pointer"
-            >
-              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Sign out</span>
-            </button>
-          </form>
-        </div>
-      </header>
-
-      <main className="max-w-4xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
             <h1 className="text-xl sm:text-2xl font-bold text-foreground">
@@ -198,7 +168,6 @@ export default async function TeacherBatchAttendancePage({
           existingSession={existingSession}
           basePath={`/teacher/batches/${batch.id}/attendance`}
         />
-      </main>
     </div>
   );
 }

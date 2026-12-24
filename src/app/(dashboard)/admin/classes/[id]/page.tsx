@@ -25,9 +25,10 @@ import {
   type ClassBatchCardItem,
   type EligibleBatchOption,
 } from "@/components/classes/class-batch-manager";
+import { formatClassLabel } from "@/lib/validations/class";
 import type { AcademicClass } from "@/types/database";
 
-export const instant = false;
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Class Directory",
@@ -72,9 +73,7 @@ export default async function ClassDetailPage({
   }
 
   const cls = classData as AcademicClass;
-  const classNameLabel = cls.section
-    ? `${cls.name} (Section ${cls.section})`
-    : cls.name;
+  const classNameLabel = formatClassLabel(cls);
 
   const [
     { data: batchOptions },

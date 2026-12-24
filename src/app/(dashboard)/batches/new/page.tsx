@@ -6,8 +6,9 @@ import { createClient } from "@/lib/supabase/server";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { BatchForm, type ClassSelectOption } from "@/components/batches/batch-form";
+import { formatClassLabel } from "@/lib/validations/class";
 
-export const instant = false;
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Create Batch",
@@ -24,7 +25,7 @@ export default async function NewBatchPage({ searchParams }: NewBatchPageProps) 
 
   const { data: classRows } = await supabase
     .from("classes")
-    .select("id, name, section, academic_year")
+    .select("id, name, board, section, academic_year")
     .eq("institute_id", ctx.institute.id)
     .eq("status", "active")
     .is("deleted_at", null)
@@ -33,7 +34,7 @@ export default async function NewBatchPage({ searchParams }: NewBatchPageProps) 
   const classOptions: ClassSelectOption[] = (classRows ?? []).map((c) => ({
     id: c.id,
     name: c.name,
-    label: `${c.name}${c.section ? ` (${c.section})` : ""} — AY ${c.academic_year}`,
+    label: `${formatClassLabel(c)} — AY ${c.academic_year}`,
   }));
 
   const preselectedClass = params.classId

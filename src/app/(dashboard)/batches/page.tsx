@@ -8,9 +8,10 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
+import { DeleteBatchButton } from "@/components/batches/delete-batch-button";
 import type { BatchWithSubject } from "@/types/database";
 
-export const instant = false;
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Batches",
@@ -21,6 +22,8 @@ interface BatchesPageProps {
     q?: string;
     class?: string;
     status?: string;
+    deleted?: string;
+    preservedAttendance?: string;
   }>;
 }
 
@@ -32,24 +35,39 @@ export default async function BatchesPage({ searchParams }: BatchesPageProps) {
   const q = (params.q ?? "").trim();
   const classFilter = (params.class ?? "").trim();
   const statusFilter = (params.status ?? "all").trim();
+  const deletedBatchName = (params.deleted ?? "").trim();
+  const preservedAttendance = Number(params.preservedAttendance ?? "0");
 
-  const [{ data: batchRows }, { data: enrollmentRows }] = await Promise.all([
-    supabase
-      .from("batches")
-      .select("*, subjects ( id, name )")
-      .eq("institute_id", ctx.institute.id)
-      .is("deleted_at", null)
-      .order("created_at", { ascending: false }),
-    supabase
-      .from("batch_students")
-      .select("batch_id")
-      .eq("institute_id", ctx.institute.id)
-      .eq("status", "active"),
-  ]);
+  const [{ data: batchRows }, { data: enrollmentRows }, { data: attendanceRows }] =
+    await Promise.all([
+      supabase
+        .from("batches")
+        .select("*, subjects ( id, name )")
+        .eq("institute_id", ctx.institute.id)
+        .is("deleted_at", null)
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("batch_students")
+        .select("batch_id")
+        .eq("institute_id", ctx.institute.id)
+        .eq("status", "active"),
+      supabase
+        .from("attendance_sessions")
+        .select("batch_id")
+        .eq("institute_id", ctx.institute.id),
+    ]);
 
   const countByBatch = new Map<string, number>();
   for (const row of enrollmentRows ?? []) {
     countByBatch.set(row.batch_id, (countByBatch.get(row.batch_id) ?? 0) + 1);
+  }
+
+  const attendanceCountByBatch = new Map<string, number>();
+  for (const row of attendanceRows ?? []) {
+    attendanceCountByBatch.set(
+      row.batch_id,
+      (attendanceCountByBatch.get(row.batch_id) ?? 0) + 1
+    );
   }
 
   const allBatches = (batchRows ?? []) as BatchWithSubject[];
@@ -96,6 +114,18 @@ export default async function BatchesPage({ searchParams }: BatchesPageProps) {
       />
 
       {/* Search & Filters */}
+      {deletedBatchName && (
+        <div
+          role="status"
+          className="rounded-lg border border-success/30 bg-success-soft px-4 py-3 text-sm text-success"
+        >
+          Batch <span className="font-semibold">{deletedBatchName}</span> has
+          been deleted.
+          {preservedAttendance > 0
+            ? ` ${preservedAttendance} historical attendance session(s) and all student/financial records were preserved.`
+            : " Student profiles, class memberships, and financial records remain intact."}
+        </div>
+      )}
       <Card>
         <CardContent className="p-4">
           <form
@@ -254,19 +284,31 @@ export default async function BatchesPage({ searchParams }: BatchesPageProps) {
                             {batch.status === "active" ? "Active" : "Inactive"}
                           </Badge>
                         </td>
-                        <td className="py-3 px-4 text-right space-x-3">
-                          <Link
-                            href={`/batches/${batch.id}`}
-                            className="text-xs font-medium text-forest hover:underline"
-                          >
-                            Manage
-                          </Link>
-                          <Link
-                            href={`/batches/${batch.id}/edit`}
-                            className="text-xs font-medium text-foreground-secondary hover:text-foreground hover:underline"
-                          >
-                            Edit
-                          </Link>
+                        <td className="py-3 px-4 text-right">
+                          <div className="inline-flex items-center justify-end gap-3">
+                            <Link
+                              href={`/batches/${batch.id}`}
+                              className="text-xs font-medium text-forest hover:underline"
+                            >
+                              Manage
+                            </Link>
+                            <Link
+                              href={`/batches/${batch.id}/edit`}
+                              className="text-xs font-medium text-foreground-secondary hover:text-foreground hover:underline"
+                            >
+                              Edit
+                            </Link>
+                            <DeleteBatchButton
+                              batchId={batch.id}
+                              batchName={batch.name}
+                              classGrade={batch.class_grade}
+                              subjectName={batch.subjects?.name ?? "—"}
+                              enrolledCount={enrolled}
+                              attendanceSessionCount={
+                                attendanceCountByBatch.get(batch.id) ?? 0
+                              }
+                            />
+                          </div>
                         </td>
                       </tr>
                     );
@@ -340,6 +382,16 @@ export default async function BatchesPage({ searchParams }: BatchesPageProps) {
                         >
                           Edit
                         </Link>
+                        <DeleteBatchButton
+                          batchId={batch.id}
+                          batchName={batch.name}
+                          classGrade={batch.class_grade}
+                          subjectName={batch.subjects?.name ?? "—"}
+                          enrolledCount={enrolled}
+                          attendanceSessionCount={
+                            attendanceCountByBatch.get(batch.id) ?? 0
+                          }
+                        />
                       </div>
                     </div>
                   </CardContent>

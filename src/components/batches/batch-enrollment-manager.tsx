@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { formatDateIST } from "@/lib/date-format";
 import { UserPlus, UserMinus, Users } from "lucide-react";
 import {
   enrollStudentInBatchAction,
@@ -222,9 +223,7 @@ export function BatchEnrollmentManager({
                           {s.parent_phone}
                         </td>
                         <td className="py-2.5 px-3 text-xs text-foreground-muted">
-                          {new Date(s.enrolled_at).toLocaleDateString("en-IN", {
-                            dateStyle: "medium",
-                          })}
+                          {formatDateIST(s.enrolled_at)}
                         </td>
                         <td className="py-2.5 px-3 text-right">
                           <button

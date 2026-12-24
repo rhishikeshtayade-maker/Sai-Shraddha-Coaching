@@ -14,7 +14,7 @@ interface OnboardingSwitcherProps {
 export function OnboardingSwitcher({
   defaultEmail,
   defaultPhone,
-  allowInstituteCreation = true,
+  allowInstituteCreation = false,
 }: OnboardingSwitcherProps) {
   const [mode, setMode] = React.useState<"join" | "create">("join");
 
@@ -53,7 +53,7 @@ export function OnboardingSwitcher({
               Join with Enrollment Code
             </p>
             <p className="text-xs text-foreground-muted mt-0.5">
-              For students, parents, or invited tutors
+              For students or invited tutors
             </p>
           </div>
         </button>

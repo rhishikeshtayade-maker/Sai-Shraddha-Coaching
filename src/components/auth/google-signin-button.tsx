@@ -8,10 +8,12 @@ import { Alert } from "@/components/ui/alert";
 
 interface GoogleSignInButtonProps {
   nextPath?: string;
+  expectedRole?: "admin" | "tutor" | "student";
 }
 
 export function GoogleSignInButton({
   nextPath = "/dashboard",
+  expectedRole,
 }: GoogleSignInButtonProps) {
   const [isLoading, setIsLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -23,10 +25,15 @@ export function GoogleSignInButton({
     try {
       const supabase = createClient();
       const safeNext = nextPath.startsWith("/") ? nextPath : "/dashboard";
+      const callbackUrl = new URL(`${getAppUrl()}/auth/callback`);
+      callbackUrl.searchParams.set("next", safeNext);
+      if (expectedRole) {
+        callbackUrl.searchParams.set("role", expectedRole);
+      }
       const { error: oauthError } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${getAppUrl()}/auth/callback?next=${encodeURIComponent(safeNext)}`,
+          redirectTo: callbackUrl.toString(),
         },
       });
 

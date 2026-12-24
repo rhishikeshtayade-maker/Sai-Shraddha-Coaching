@@ -4,10 +4,12 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Layers, GraduationCap } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { formatClassLabel } from "@/lib/validations/class";
 
 export interface AdminAttendanceClassOption {
   id: string;
   name: string;
+  board: string | null;
   section: string | null;
   academic_year: string | null;
 }
@@ -85,8 +87,7 @@ export function AdminBatchSelector({
             <option value="">Select an academic class...</option>
             {classes.map((cls) => (
               <option key={cls.id} value={cls.id}>
-                {cls.name}
-                {cls.section ? ` (${cls.section})` : ""}
+                {formatClassLabel(cls)}
                 {cls.academic_year ? ` — ${cls.academic_year}` : ""}
               </option>
             ))}

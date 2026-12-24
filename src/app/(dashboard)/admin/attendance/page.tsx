@@ -9,12 +9,14 @@ import {
 } from "lucide-react";
 import { requireAdminWithInstitute } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
+import { formatClassLabel } from "@/lib/validations/class";
+import { formatDateIST, IST_TIMEZONE } from "@/lib/date-format";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 
-export const instant = false;
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Attendance",
@@ -52,7 +54,7 @@ export default async function AdminAttendancePage({
   ] = await Promise.all([
     supabase
       .from("classes")
-      .select("id, name, section")
+      .select("id, name, board, section")
       .eq("institute_id", ctx.institute.id)
       .is("deleted_at", null)
       .order("name", { ascending: true }),
@@ -224,8 +226,7 @@ export default async function AdminAttendancePage({
                 <option value="">All Classes</option>
                 {(classRows ?? []).map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.name}
-                    {c.section ? ` (${c.section})` : ""}
+                    {formatClassLabel(c)}
                   </option>
                 ))}
               </select>
@@ -313,7 +314,80 @@ export default async function AdminAttendancePage({
         </Card>
       ) : (
         <Card className="overflow-hidden">
-          <div className="overflow-x-auto">
+          {/* Mobile Card View */}
+          <div className="md:hidden divide-y divide-border">
+            {filteredSessions.map((s) => {
+              const batch = batchMap.get(s.batch_id);
+              const cls = batch?.class_id ? classMap.get(batch.class_id) : null;
+              const teacher = s.marked_by ? teacherMap.get(s.marked_by) : null;
+              const rc = recCountsBySession.get(s.id) ?? {
+                present: 0,
+                absent: 0,
+              };
+              const sessionTotal = rc.present + rc.absent;
+              const sessionPct =
+                sessionTotal > 0
+                  ? Math.round((rc.present / sessionTotal) * 100)
+                  : 0;
+              return (
+                <div key={s.id} className="p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-foreground truncate">
+                        {batch?.name ?? "Batch"}
+                      </p>
+                      <p className="text-xs text-foreground-muted">
+                        {cls
+                          ? formatClassLabel(cls)
+                          : batch?.class_grade ?? "—"}
+                      </p>
+                    </div>
+                    <span className="text-xs font-semibold text-foreground tabular-nums shrink-0">
+                      {sessionTotal > 0 ? `${sessionPct}%` : "—"}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-foreground-muted">
+                    <span className="font-medium text-foreground tabular-nums">
+                      {formatDateIST(s.attendance_date)}
+                    </span>
+                    <span>•</span>
+                    <span>
+                      {new Intl.DateTimeFormat("en-IN", {
+                        timeStyle: "short",
+                        timeZone: IST_TIMEZONE,
+                      }).format(new Date(s.submitted_at))}
+                    </span>
+                    {teacher && (
+                      <>
+                        <span>•</span>
+                        <span className="truncate">
+                          {teacher.full_name || teacher.email}
+                        </span>
+                      </>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <div className="flex items-center gap-1.5">
+                      <Badge variant="success">{rc.present} P</Badge>
+                      <Badge variant="danger">{rc.absent} A</Badge>
+                    </div>
+                    <Link
+                      href={`/admin/attendance/${s.id}`}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-forest hover:underline"
+                    >
+                      <span>Manage</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Desktop Table View */}
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-border bg-surface-muted/60 text-[11px] font-semibold uppercase tracking-wider text-foreground-muted">
@@ -343,14 +417,13 @@ export default async function AdminAttendancePage({
                     <tr key={s.id} className="hover:bg-surface-muted/40">
                       <td className="py-3 px-4">
                         <p className="font-medium text-foreground tabular-nums">
-                          {new Date(s.attendance_date).toLocaleDateString("en-IN", {
-                            dateStyle: "medium",
-                          })}
+                          {formatDateIST(s.attendance_date)}
                         </p>
                         <p className="text-[11px] text-foreground-muted">
-                          {new Date(s.submitted_at).toLocaleTimeString("en-IN", {
+                          {new Intl.DateTimeFormat("en-IN", {
                             timeStyle: "short",
-                          })}
+                            timeZone: IST_TIMEZONE,
+                          }).format(new Date(s.submitted_at))}
                         </p>
                       </td>
                       <td className="py-3 px-4">
@@ -359,7 +432,7 @@ export default async function AdminAttendancePage({
                         </p>
                         <p className="text-xs text-foreground-muted">
                           {cls
-                            ? `${cls.name}${cls.section ? ` (${cls.section})` : ""}`
+                            ? formatClassLabel(cls)
                             : batch?.class_grade ?? "—"}
                         </p>
                       </td>

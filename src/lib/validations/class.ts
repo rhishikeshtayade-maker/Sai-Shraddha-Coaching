@@ -15,18 +15,47 @@ export const CLASS_PRESETS = [
   "Class 12",
 ] as const;
 
+export const EDUCATION_BOARDS = ["CBSE", "STATE"] as const;
+export type EducationBoard = (typeof EDUCATION_BOARDS)[number];
+
+export const EDUCATION_BOARD_LABELS: Record<EducationBoard, string> = {
+  CBSE: "CBSE Board",
+  STATE: "State Board",
+};
+
+export const EDUCATION_BOARD_OPTIONS = [
+  { value: "CBSE", label: "CBSE Board" },
+  { value: "STATE", label: "State Board" },
+] as const;
+
+export function formatEducationBoard(
+  board: string | null | undefined,
+  fallbackSection?: string | null
+): string | null {
+  if (board === "CBSE") return EDUCATION_BOARD_LABELS.CBSE;
+  if (board === "STATE") return EDUCATION_BOARD_LABELS.STATE;
+  if (fallbackSection) return `Section ${fallbackSection}`;
+  return null;
+}
+
+export function formatClassLabel(cls: {
+  name: string;
+  board?: string | null;
+  section?: string | null;
+}): string {
+  const qualifier = formatEducationBoard(cls.board, cls.section);
+  return qualifier ? `${cls.name} (${qualifier})` : cls.name;
+}
+
 export const classFormSchema = z.object({
   name: z
     .string()
     .trim()
     .min(1, "Class name is required")
     .max(60, "Class name must be under 60 characters"),
-  section: z
-    .string()
-    .trim()
-    .max(20, "Section must be under 20 characters")
-    .optional()
-    .or(z.literal("")),
+  board: z.enum(EDUCATION_BOARDS, {
+    message: "Select an Education Board",
+  }),
   academicYear: z
     .string()
     .trim()

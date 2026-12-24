@@ -38,13 +38,16 @@ export function RedeemCodeForm() {
 
     const role = result.data?.role;
     if (role === "student") {
-      router.push("/student/dashboard");
-    } else if (role === "parent") {
-      router.push("/parent");
+      router.push("/student/profile");
     } else if (role === "tutor") {
       router.push("/teacher/dashboard");
-    } else {
+    } else if (role === "admin") {
       router.push("/admin/dashboard");
+    } else {
+      setServerError(
+        "Parent portal accounts are no longer supported. Please contact your institute."
+      );
+      return;
     }
     router.refresh();
   }

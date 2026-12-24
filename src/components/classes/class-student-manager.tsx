@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { formatDateIST } from "@/lib/date-format";
 import { UserPlus, UserMinus, Users } from "lucide-react";
 import {
   assignStudentToClassAction,
@@ -239,9 +240,7 @@ export function ClassStudentManager({
                             <Badge variant={badge.variant}>{badge.label}</Badge>
                           </td>
                           <td className="py-3 px-3 text-xs text-foreground-muted">
-                            {new Date(s.assigned_at).toLocaleDateString("en-IN", {
-                              dateStyle: "medium",
-                            })}
+                            {formatDateIST(s.assigned_at)}
                           </td>
                           <td className="py-3 px-3 text-right space-x-3">
                             <Link

@@ -3,6 +3,7 @@
 import * as React from "react";
 import { AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useModalAccessibility } from "@/lib/hooks/use-modal-accessibility";
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -27,32 +28,37 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
-  React.useEffect(() => {
-    if (!open) return;
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape" && !isLoading) {
-        onCancel();
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [open, isLoading, onCancel]);
+  const dialogRef = React.useRef<HTMLDivElement>(null);
+  const titleId = React.useId();
+  const descriptionId = React.useId();
+
+  useModalAccessibility({
+    open,
+    onClose: onCancel,
+    disabled: isLoading,
+    containerRef: dialogRef,
+  });
 
   if (!open) return null;
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      role="dialog"
+      role={variant === "danger" ? "alertdialog" : "dialog"}
       aria-modal="true"
-      aria-labelledby="confirm-dialog-title"
+      aria-labelledby={titleId}
+      aria-describedby={descriptionId}
     >
       <div
         className="fixed inset-0 bg-foreground/35 backdrop-blur-[1px]"
         onClick={() => !isLoading && onCancel()}
         aria-hidden="true"
       />
-      <div className="relative z-10 w-full max-w-md bg-surface border border-border rounded-xl shadow-lg p-6 space-y-4">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        className="relative z-10 w-full max-w-md bg-surface border border-border rounded-xl shadow-lg p-6 space-y-4 outline-none"
+      >
         <div className="flex items-start gap-3">
           <div
             className={`h-10 w-10 rounded-full flex items-center justify-center shrink-0 ${
@@ -65,12 +71,15 @@ export function ConfirmDialog({
           </div>
           <div className="space-y-1">
             <h2
-              id="confirm-dialog-title"
+              id={titleId}
               className="text-base font-semibold text-foreground"
             >
               {title}
             </h2>
-            <p className="text-sm text-foreground-secondary leading-relaxed">
+            <p
+              id={descriptionId}
+              className="text-sm text-foreground-secondary leading-relaxed"
+            >
               {description}
             </p>
           </div>

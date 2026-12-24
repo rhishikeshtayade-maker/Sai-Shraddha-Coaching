@@ -7,9 +7,11 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
+import { DeleteClassButton } from "@/components/classes/delete-class-button";
+import { formatEducationBoard } from "@/lib/validations/class";
 import type { AcademicClass } from "@/types/database";
 
-export const instant = false;
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Classes",
@@ -19,6 +21,8 @@ interface ClassesPageProps {
   searchParams: Promise<{
     year?: string;
     status?: string;
+    deleted?: string;
+    mode?: string;
   }>;
 }
 
@@ -29,28 +33,49 @@ export default async function ClassesPage({ searchParams }: ClassesPageProps) {
 
   const yearFilter = (params.year ?? "").trim();
   const statusFilter = (params.status ?? "active").trim();
+  const deletedClassName = (params.deleted ?? "").trim();
+  const deletedMode = (params.mode ?? "").trim();
 
-  const [{ data: classRows }, { data: membershipRows }, { data: batchRows }] =
-    await Promise.all([
-      supabase
-        .from("classes")
-        .select("*")
-        .eq("institute_id", ctx.institute.id)
-        .is("deleted_at", null)
-        .order("name", { ascending: true }),
-      supabase
-        .from("class_students")
-        .select("class_id")
-        .eq("institute_id", ctx.institute.id)
-        .eq("status", "active"),
-      supabase
-        .from("batches")
-        .select("class_id")
-        .eq("institute_id", ctx.institute.id)
-        .eq("status", "active")
-        .not("class_id", "is", null)
-        .is("deleted_at", null),
-    ]);
+  const [
+    { data: classRows },
+    { data: membershipRows },
+    { data: batchRows },
+    { data: attendanceRows },
+    { data: testRows },
+    { data: feeStructureRows },
+  ] = await Promise.all([
+    supabase
+      .from("classes")
+      .select("*")
+      .eq("institute_id", ctx.institute.id)
+      .is("deleted_at", null)
+      .order("name", { ascending: true }),
+    supabase
+      .from("class_students")
+      .select("class_id")
+      .eq("institute_id", ctx.institute.id)
+      .eq("status", "active"),
+    supabase
+      .from("batches")
+      .select("id, class_id")
+      .eq("institute_id", ctx.institute.id)
+      .eq("status", "active")
+      .not("class_id", "is", null)
+      .is("deleted_at", null),
+    supabase
+      .from("attendance_sessions")
+      .select("batch_id, batches!inner ( class_id )")
+      .eq("institute_id", ctx.institute.id)
+      .not("batches.class_id", "is", null),
+    supabase
+      .from("tests")
+      .select("class_id")
+      .eq("institute_id", ctx.institute.id),
+    supabase
+      .from("fee_structures")
+      .select("class_id")
+      .eq("institute_id", ctx.institute.id),
+  ]);
 
   const countByClass = new Map<string, number>();
   for (const row of membershipRows ?? []) {
@@ -63,6 +88,35 @@ export default async function ClassesPage({ searchParams }: ClassesPageProps) {
       batchCountByClass.set(
         row.class_id,
         (batchCountByClass.get(row.class_id) ?? 0) + 1
+      );
+    }
+  }
+
+  const attendanceCountByClass = new Map<string, number>();
+  for (const row of attendanceRows ?? []) {
+    const batchRel = Array.isArray(row.batches) ? row.batches[0] : row.batches;
+    const cid = batchRel?.class_id as string | null | undefined;
+    if (cid) {
+      attendanceCountByClass.set(cid, (attendanceCountByClass.get(cid) ?? 0) + 1);
+    }
+  }
+
+  const testCountByClass = new Map<string, number>();
+  for (const row of testRows ?? []) {
+    if (row.class_id) {
+      testCountByClass.set(
+        row.class_id,
+        (testCountByClass.get(row.class_id) ?? 0) + 1
+      );
+    }
+  }
+
+  const feeStructureCountByClass = new Map<string, number>();
+  for (const row of feeStructureRows ?? []) {
+    if (row.class_id) {
+      feeStructureCountByClass.set(
+        row.class_id,
+        (feeStructureCountByClass.get(row.class_id) ?? 0) + 1
       );
     }
   }
@@ -88,7 +142,7 @@ export default async function ClassesPage({ searchParams }: ClassesPageProps) {
     <div className="space-y-6">
       <PageHeader
         title="Classes"
-        description={`Organize students by academic class and section (${allClasses.length} total)`}
+        description={`Organize students by academic class and education board (${allClasses.length} total)`}
         actions={
           <Link
             href="/admin/classes/new"
@@ -101,6 +155,17 @@ export default async function ClassesPage({ searchParams }: ClassesPageProps) {
       />
 
       {/* Filters */}
+      {deletedClassName && (
+        <div
+          role="status"
+          className="rounded-lg border border-success/30 bg-success-soft px-4 py-3 text-sm text-success"
+        >
+          Class <span className="font-semibold">{deletedClassName}</span> has
+          been {deletedMode === "hard_delete" ? "deleted" : "archived and removed from active classes"}.
+          All student profiles, batch history, attendance, tests, and financial
+          records remain intact.
+        </div>
+      )}
       <Card>
         <CardContent className="p-4">
           <form
@@ -197,9 +262,11 @@ export default async function ClassesPage({ searchParams }: ClassesPageProps) {
                           className="text-base font-bold text-foreground hover:text-forest transition-colors block truncate"
                         >
                           {cls.name}
-                          {cls.section ? ` — Section ${cls.section}` : ""}
                         </Link>
                         <p className="text-xs text-foreground-muted mt-0.5">
+                          {formatEducationBoard(cls.board, cls.section)
+                            ? `${formatEducationBoard(cls.board, cls.section)} • `
+                            : ""}
                           Academic Year {cls.academic_year}
                         </p>
                       </div>
@@ -232,13 +299,29 @@ export default async function ClassesPage({ searchParams }: ClassesPageProps) {
                     </div>
                   </div>
 
-                  <Link
-                    href={`/admin/classes/${cls.id}`}
-                    className="w-full h-9 px-3.5 inline-flex items-center justify-center gap-1.5 rounded-lg text-xs font-semibold bg-forest-soft text-forest border border-sage-border hover:bg-sage-border/50 transition-colors"
-                  >
-                    <span>View Students</span>
-                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  </Link>
+                  <div className="flex items-center gap-2">
+                    <Link
+                      href={`/admin/classes/${cls.id}`}
+                      className="flex-1 h-9 px-3.5 inline-flex items-center justify-center gap-1.5 rounded-lg text-xs font-semibold bg-forest-soft text-forest border border-sage-border hover:bg-sage-border/50 transition-colors"
+                    >
+                      <span>View Students</span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+                    <DeleteClassButton
+                      classId={cls.id}
+                      className={cls.name}
+                      board={cls.board}
+                      section={cls.section}
+                      academicYear={cls.academic_year}
+                      batchCount={batchCount}
+                      studentCount={studentCount}
+                      attendanceCount={attendanceCountByClass.get(cls.id) ?? 0}
+                      testCount={testCountByClass.get(cls.id) ?? 0}
+                      feeStructureCount={
+                        feeStructureCountByClass.get(cls.id) ?? 0
+                      }
+                    />
+                  </div>
                 </CardContent>
               </Card>
             );

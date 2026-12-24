@@ -5,7 +5,7 @@ import { getAuthContext, getDefaultPortalPath } from "@/lib/auth/session";
 import { AuthLayout } from "@/components/auth/auth-layout";
 import { SignupForm } from "@/components/auth/signup-form";
 
-export const instant = false;
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Create Account",
@@ -19,8 +19,8 @@ export default async function SignupPage() {
 
   return (
     <AuthLayout
-      title="Create your tutor account"
-      subtitle="Set up your coaching institute workspace in minutes"
+      title="Create your account"
+      subtitle="Join your coaching institute as a student or teacher"
       footer={
         <>
           Already have an account?{" "}

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import { formatDateIST } from "@/lib/date-format";
 import { KeyRound, Copy, Check, RefreshCw, ShieldCheck } from "lucide-react";
 import {
   generateStudentEnrollmentCodeAction,
@@ -126,10 +127,7 @@ export function StudentEnrollmentCodeCard({
                 </p>
                 {activeCode?.expires_at && (
                   <p className="text-[11px] text-foreground-muted mt-0.5">
-                    Expires{" "}
-                    {new Date(activeCode.expires_at).toLocaleDateString("en-IN", {
-                      dateStyle: "medium",
-                    })}
+                    Expires {formatDateIST(activeCode.expires_at)}
                   </p>
                 )}
               </div>

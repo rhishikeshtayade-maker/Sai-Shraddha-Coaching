@@ -1,7 +1,7 @@
 import { getStudentPortalData } from "@/lib/student/portal-data";
 import { StudentShell } from "@/components/student/student-shell";
 
-export const instant = false;
+export const dynamic = "force-dynamic";
 
 export default async function StudentPortalLayout({
   children,

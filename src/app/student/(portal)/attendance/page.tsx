@@ -9,12 +9,13 @@ import {
 } from "lucide-react";
 import { getStudentPortalData } from "@/lib/student/portal-data";
 import { createClient } from "@/lib/supabase/server";
+import { formatDateIST } from "@/lib/date-format";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 
-export const instant = false;
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Attendance",
@@ -327,10 +328,7 @@ export default async function StudentAttendancePage({
                       {rec.batchName}
                     </p>
                     <p className="text-xs text-foreground-muted">
-                      {rec.subjectName} •{" "}
-                      {new Date(rec.date).toLocaleDateString("en-IN", {
-                        dateStyle: "medium",
-                      })}
+                      {rec.subjectName} • {formatDateIST(rec.date)}
                     </p>
                   </div>
                   <Badge

@@ -6,9 +6,12 @@ import { useRouter } from "next/navigation";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
+  BATCH_SUBJECTS,
+  BATCH_SUBJECT_OPTIONS,
   DAYS_OF_WEEK,
   batchFormSchema,
   type BatchFormInput,
+  type BatchSubject,
 } from "@/lib/validations/batch";
 import { createBatchAction, updateBatchAction } from "@/lib/actions/batches";
 import { Input } from "@/components/ui/input";
@@ -23,11 +26,16 @@ export interface ClassSelectOption {
   name: string;
 }
 
+export interface BatchFormDefaultValues
+  extends Omit<Partial<BatchFormInput>, "subjectName"> {
+  subjectName?: string;
+}
+
 interface BatchFormProps {
   mode: "create" | "edit";
   batchId?: string;
   classOptions?: ClassSelectOption[];
-  defaultValues?: Partial<BatchFormInput>;
+  defaultValues?: BatchFormDefaultValues;
 }
 
 const STATUS_OPTIONS = [
@@ -44,6 +52,16 @@ export function BatchForm({
   const router = useRouter();
   const [serverError, setServerError] = React.useState<string | null>(null);
 
+  const initialSubject = BATCH_SUBJECTS.includes(
+    defaultValues?.subjectName as BatchSubject
+  )
+    ? (defaultValues?.subjectName as BatchSubject)
+    : undefined;
+  const legacySubject =
+    defaultValues?.subjectName && !initialSubject
+      ? defaultValues.subjectName
+      : null;
+
   const {
     register,
     control,
@@ -55,7 +73,7 @@ export function BatchForm({
       name: defaultValues?.name ?? "",
       classGrade: defaultValues?.classGrade ?? "",
       classId: defaultValues?.classId ?? "",
-      subjectName: defaultValues?.subjectName ?? "",
+      subjectName: initialSubject,
       daysOfWeek: defaultValues?.daysOfWeek ?? ["mon", "wed", "fri"],
       startTime: defaultValues?.startTime?.slice(0, 5) ?? "16:00",
       endTime: defaultValues?.endTime?.slice(0, 5) ?? "17:30",
@@ -110,10 +128,18 @@ export function BatchForm({
           {...register("classGrade")}
         />
 
-        <Input
+        <Select
           label="Subject"
-          placeholder="e.g. Mathematics"
           required
+          options={[
+            { value: "", label: "Select Subject" },
+            ...BATCH_SUBJECT_OPTIONS,
+          ]}
+          hint={
+            legacySubject
+              ? `Current subject: "${legacySubject}". Choose a standard subject to update.`
+              : undefined
+          }
           error={errors.subjectName?.message}
           {...register("subjectName")}
         />

@@ -2,9 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { requireAdminWithInstitute } from "@/lib/auth/session";
+import { createClient } from "@/lib/supabase/server";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { InstituteForm } from "@/components/onboarding/onboarding-form";
+import {
+  ManageAdminsSection,
+  type InstituteAdminItem,
+} from "@/components/settings/manage-admins-section";
 
 export const metadata: Metadata = {
   title: "Institute Profile",
@@ -14,11 +19,29 @@ export default async function InstituteSettingsPage() {
   const ctx = await requireAdminWithInstitute();
   const { institute } = ctx;
 
+  const supabase = await createClient();
+  const { data: adminRows, error: adminsError } = await supabase
+    .from("profiles")
+    .select("id, full_name, email, is_active, created_at")
+    .eq("institute_id", institute.id)
+    .eq("role", "admin")
+    .order("created_at", { ascending: true });
+
+  if (adminsError) {
+    console.error(
+      "[settings:institute] failed to load institute admins:",
+      adminsError.code,
+      adminsError.message
+    );
+  }
+
+  const admins = (adminRows ?? []) as InstituteAdminItem[];
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Institute Profile"
-        description="Manage your coaching institute contact information, academic year, and timezone."
+        description="Manage your coaching institute contact information, academic year, timezone, and administrators."
         actions={
           <Link
             href="/admin/dashboard"
@@ -30,7 +53,7 @@ export default async function InstituteSettingsPage() {
         }
       />
 
-      <div className="max-w-2xl">
+      <div className="max-w-2xl space-y-6">
         <Card>
           <CardHeader>
             <CardTitle>Institute Details</CardTitle>
@@ -53,6 +76,12 @@ export default async function InstituteSettingsPage() {
             />
           </CardContent>
         </Card>
+
+        <ManageAdminsSection
+          currentUserId={ctx.userId}
+          admins={admins}
+          loadError={adminsError ? adminsError.message : null}
+        />
       </div>
     </div>
   );

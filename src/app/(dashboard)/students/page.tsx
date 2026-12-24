@@ -6,10 +6,12 @@ import { createClient } from "@/lib/supabase/server";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Alert } from "@/components/ui/alert";
 import { EmptyState } from "@/components/ui/empty-state";
+import { DeleteStudentButton } from "@/components/students/delete-student-button";
 import type { Student } from "@/types/database";
 
-export const instant = false;
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Students",
@@ -24,6 +26,7 @@ interface StudentsPageProps {
     batch?: string;
     status?: string;
     page?: string;
+    deleted?: string;
   }>;
 }
 
@@ -152,6 +155,12 @@ export default async function StudentsPage({ searchParams }: StudentsPageProps) 
           </Link>
         }
       />
+
+      {params.deleted === "1" && (
+        <Alert variant="success">
+          Student permanently deleted successfully.
+        </Alert>
+      )}
 
       {/* Search & Filters */}
       <Card>
@@ -310,19 +319,27 @@ export default async function StudentsPage({ searchParams }: StudentsPageProps) 
                         <td className="py-3 px-4">
                           <Badge variant={badge.variant}>{badge.label}</Badge>
                         </td>
-                        <td className="py-3 px-4 text-right space-x-3">
-                          <Link
-                            href={`/students/${student.id}`}
-                            className="text-xs font-medium text-forest hover:underline"
-                          >
-                            View
-                          </Link>
-                          <Link
-                            href={`/students/${student.id}/edit`}
-                            className="text-xs font-medium text-foreground-secondary hover:text-foreground hover:underline"
-                          >
-                            Edit
-                          </Link>
+                        <td className="py-3 px-4 text-right">
+                          <div className="inline-flex items-center justify-end gap-3">
+                            <Link
+                              href={`/students/${student.id}`}
+                              className="text-xs font-medium text-forest hover:underline"
+                            >
+                              View
+                            </Link>
+                            <Link
+                              href={`/students/${student.id}/edit`}
+                              className="text-xs font-medium text-foreground-secondary hover:text-foreground hover:underline"
+                            >
+                              Edit
+                            </Link>
+                            <DeleteStudentButton
+                              studentId={student.id}
+                              studentCode={student.student_code}
+                              fullName={student.full_name}
+                              classGrade={student.class_grade}
+                            />
+                          </div>
                         </td>
                       </tr>
                     );
@@ -379,6 +396,12 @@ export default async function StudentsPage({ searchParams }: StudentsPageProps) 
                         >
                           Edit
                         </Link>
+                        <DeleteStudentButton
+                          studentId={student.id}
+                          studentCode={student.student_code}
+                          fullName={student.full_name}
+                          classGrade={student.class_grade}
+                        />
                       </div>
                     </div>
                   </CardContent>

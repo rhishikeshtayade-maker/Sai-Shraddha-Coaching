@@ -1,9 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { createClient as createAdminClient } from "@supabase/supabase-js";
 import { getAuthorizedAdminForAction } from "@/lib/auth/session";
+import { getSupabaseEnv } from "@/lib/supabase/env";
 import {
+  permanentDeleteStudentSchema,
   studentFormSchema,
+  type PermanentDeleteStudentInput,
   type StudentFormInput,
 } from "@/lib/validations/student";
 import type { ActionResult } from "@/lib/auth/actions";
@@ -206,4 +210,128 @@ export async function archiveStudentAction(
   revalidatePath("/dashboard");
 
   return { success: true };
+}
+
+export async function permanentlyDeleteStudentAction(
+  input: PermanentDeleteStudentInput
+): Promise<ActionResult<{ deletionEventId?: string }>> {
+  const parsed = permanentDeleteStudentSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid deletion request",
+    };
+  }
+
+  const auth = await getAuthorizedAdminForAction();
+  if (!auth.ok) {
+    return { success: false, error: auth.error };
+  }
+
+  const { studentId, confirmStudentCode } = parsed.data;
+
+  // Fetch target student strictly scoped to the authenticated admin's institute
+  const { data: student, error: fetchError } = await auth.supabase
+    .from("students")
+    .select("id, student_code, profile_id")
+    .eq("id", studentId)
+    .eq("institute_id", auth.instituteId)
+    .maybeSingle();
+
+  if (fetchError || !student) {
+    return {
+      success: false,
+      error: "Student not found in your institute.",
+    };
+  }
+
+  if (confirmStudentCode.trim() !== student.student_code) {
+    return {
+      success: false,
+      error: "Entered Student ID does not match.",
+    };
+  }
+
+  // If student has a linked Supabase Auth account, verify role & delete Auth user first
+  if (student.profile_id) {
+    const { data: linkedProfile } = await auth.supabase
+      .from("profiles")
+      .select("id, role, institute_id")
+      .eq("id", student.profile_id)
+      .maybeSingle();
+
+    if (linkedProfile) {
+      if (
+        linkedProfile.role !== "student" ||
+        linkedProfile.institute_id !== auth.instituteId
+      ) {
+        return {
+          success: false,
+          error:
+            "Linked account is not a student profile in your institute. Deletion aborted.",
+        };
+      }
+
+      const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ?? "";
+      const { url } = getSupabaseEnv();
+
+      if (!serviceRoleKey || !url) {
+        return {
+          success: false,
+          error:
+            "Server administrative key (SUPABASE_SERVICE_ROLE_KEY) is not configured. Cannot delete student authentication account.",
+        };
+      }
+
+      const adminClient = createAdminClient(url, serviceRoleKey, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+
+      const { error: authDeleteError } =
+        await adminClient.auth.admin.deleteUser(student.profile_id);
+
+      if (
+        authDeleteError &&
+        authDeleteError.status !== 404 &&
+        !authDeleteError.message.toLowerCase().includes("not found")
+      ) {
+        return {
+          success: false,
+          error: `Failed to delete student authentication account: ${authDeleteError.message}`,
+        };
+      }
+    }
+  }
+
+  // Atomically delete student record, cascaded student data, orphaned parents,
+  // and log a minimal non-identifying audit event.
+  const { data: rpcResult, error: rpcError } = await auth.supabase.rpc(
+    "permanently_delete_student",
+    {
+      p_student_id: studentId,
+      p_expected_student_code: confirmStudentCode.trim(),
+    }
+  );
+
+  if (rpcError) {
+    return {
+      success: false,
+      error: rpcError.message || "Failed to permanently delete student.",
+    };
+  }
+
+  revalidatePath("/students");
+  revalidatePath(`/students/${studentId}`);
+  revalidatePath("/admin/dashboard");
+  revalidatePath("/admin/classes");
+  revalidatePath("/batches");
+  revalidatePath("/admin/attendance");
+  revalidatePath("/admin/tests");
+  revalidatePath("/dashboard");
+
+  const resObj = (rpcResult ?? {}) as { deletion_event_id?: string };
+  return {
+    success: true,
+    data: { deletionEventId: resObj.deletion_event_id },
+  };
 }

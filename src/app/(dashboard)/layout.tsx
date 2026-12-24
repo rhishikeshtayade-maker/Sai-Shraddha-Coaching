@@ -2,7 +2,7 @@ import { connection } from "next/server";
 import { requireAdminWithInstitute } from "@/lib/auth/session";
 import { AppShell } from "@/components/layout/app-shell";
 
-export const instant = false;
+export const dynamic = "force-dynamic";
 
 export default async function DashboardLayout({
   children,

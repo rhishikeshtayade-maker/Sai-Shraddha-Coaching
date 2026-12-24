@@ -31,7 +31,7 @@ export function ForgotPasswordForm() {
     try {
       const supabase = createClient();
       const { error } = await supabase.auth.resetPasswordForEmail(values.email, {
-        redirectTo: `${getAppUrl()}/auth/callback?next=/settings/institute`,
+        redirectTo: `${getAppUrl()}/auth/callback?next=/reset-password`,
       });
 
       if (error) {

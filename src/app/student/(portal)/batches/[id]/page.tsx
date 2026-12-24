@@ -15,9 +15,8 @@ import { DAY_LABELS, formatTime12h } from "@/lib/validations/batch";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { EmptyState } from "@/components/ui/empty-state";
 
-export const instant = false;
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Batch Details",
@@ -107,25 +106,46 @@ export default async function StudentBatchDetailPage({
       </Card>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Card>
-          <CardContent className="p-5">
-            <EmptyState
-              icon={ClipboardCheck}
-              title="Batch attendance not available yet"
-              description="Your attendance history for this batch will appear here once attendance tracking is enabled."
-            />
-          </CardContent>
-        </Card>
+        <Link
+          href={`/student/attendance?batchId=${batch.id}`}
+          className="block group"
+        >
+          <Card className="h-full hover:border-sage-border transition-colors">
+            <CardContent className="p-5 flex items-start gap-3">
+              <div className="h-10 w-10 rounded-lg bg-forest-soft text-forest flex items-center justify-center shrink-0">
+                <ClipboardCheck className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-foreground group-hover:text-forest transition-colors">
+                  View Batch Attendance
+                </p>
+                <p className="text-xs text-foreground-muted mt-0.5 leading-relaxed">
+                  Check your present/absent history and attendance percentage for{" "}
+                  {batch.name}.
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        </Link>
 
-        <Card>
-          <CardContent className="p-5">
-            <EmptyState
-              icon={FileSpreadsheet}
-              title="Batch tests not available yet"
-              description="Upcoming tests and published scores for this batch will appear here."
-            />
-          </CardContent>
-        </Card>
+        <Link href="/student/tests" className="block group">
+          <Card className="h-full hover:border-sage-border transition-colors">
+            <CardContent className="p-5 flex items-start gap-3">
+              <div className="h-10 w-10 rounded-lg bg-sage-soft text-forest flex items-center justify-center shrink-0">
+                <FileSpreadsheet className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-foreground group-hover:text-forest transition-colors">
+                  View Tests &amp; Results
+                </p>
+                <p className="text-xs text-foreground-muted mt-0.5 leading-relaxed">
+                  Open upcoming tests, take online MCQs, and check your published
+                  scores.
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        </Link>
       </div>
     </div>
   );

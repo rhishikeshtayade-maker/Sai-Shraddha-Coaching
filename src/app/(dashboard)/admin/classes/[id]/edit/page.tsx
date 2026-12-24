@@ -7,9 +7,10 @@ import { createClient } from "@/lib/supabase/server";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { ClassForm } from "@/components/classes/class-form";
+import { formatClassLabel } from "@/lib/validations/class";
 import type { AcademicClass } from "@/types/database";
 
-export const instant = false;
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Edit Class",
@@ -41,7 +42,7 @@ export default async function EditClassPage({ params }: EditClassPageProps) {
   return (
     <div className="space-y-6">
       <PageHeader
-        title={`Edit ${cls.name}${cls.section ? ` (${cls.section})` : ""}`}
+        title={`Edit ${formatClassLabel(cls)}`}
         description={`Academic Year ${cls.academic_year}`}
         actions={
           <Link
@@ -63,7 +64,7 @@ export default async function EditClassPage({ params }: EditClassPageProps) {
               defaultAcademicYear={ctx.institute.academic_year}
               defaultValues={{
                 name: cls.name,
-                section: cls.section ?? "",
+                board: cls.board ?? undefined,
                 academicYear: cls.academic_year,
                 status: cls.status,
               }}

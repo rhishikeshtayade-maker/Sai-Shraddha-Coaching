@@ -152,10 +152,13 @@ export interface BatchTeacher {
   updated_at: string;
 }
 
+export type EducationBoard = "CBSE" | "STATE";
+
 export interface AcademicClass {
   id: string;
   institute_id: string;
   name: string;
+  board: EducationBoard | null;
   section: string | null;
   academic_year: string;
   status: ClassStatus;

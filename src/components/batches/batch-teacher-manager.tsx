@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import { formatDateIST } from "@/lib/date-format";
 import { KeyRound, Copy, Check, UserMinus, UserCheck } from "lucide-react";
 import {
   generateTeacherEnrollmentCodeAction,
@@ -142,10 +143,7 @@ export function BatchTeacherManager({
                       {c.code}
                     </p>
                     <p className="text-[11px] text-foreground-muted">
-                      Expires{" "}
-                      {new Date(c.expires_at).toLocaleDateString("en-IN", {
-                        dateStyle: "medium",
-                      })}
+                      Expires {formatDateIST(c.expires_at)}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">

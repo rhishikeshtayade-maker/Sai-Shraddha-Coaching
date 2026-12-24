@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import { formatDateIST } from "@/lib/date-format";
 import { KeyRound, Copy, Check } from "lucide-react";
 import {
   generateStudentBatchCodeAction,
@@ -121,9 +122,7 @@ export function BatchStudentCodeCard({
                   </p>
                   <p className="text-[11px] text-foreground-muted">
                     Used {c.uses_count} / {c.max_uses} • Expires{" "}
-                    {new Date(c.expires_at).toLocaleDateString("en-IN", {
-                      dateStyle: "medium",
-                    })}
+                    {formatDateIST(c.expires_at)}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">

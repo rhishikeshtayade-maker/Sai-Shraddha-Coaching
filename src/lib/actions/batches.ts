@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { getAuthorizedAdminForAction } from "@/lib/auth/session";
 import { batchFormSchema, type BatchFormInput } from "@/lib/validations/batch";
 import type { ActionResult } from "@/lib/auth/actions";
@@ -311,4 +312,70 @@ export async function removeStudentFromBatchAction(
   revalidatePath("/students");
 
   return { success: true };
+}
+
+const deleteBatchInputSchema = z.object({
+  batchId: z.string().uuid("Invalid batch ID"),
+  confirmationName: z.string().trim().min(1, "Batch name confirmation is required"),
+});
+
+export async function deleteBatchAction(input: {
+  batchId: string;
+  confirmationName: string;
+}): Promise<
+  ActionResult<{
+    mode: "hard_delete" | "soft_delete";
+    removedEnrollments: number;
+    preservedAttendanceSessions: number;
+  }>
+> {
+  const parsed = deleteBatchInputSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid batch deletion request",
+    };
+  }
+
+  const auth = await getAuthorizedAdminForAction();
+  if (!auth.ok) {
+    return { success: false, error: auth.error };
+  }
+
+  const { batchId, confirmationName } = parsed.data;
+  const { data, error } = await auth.supabase.rpc("delete_batch_safely", {
+    p_batch_id: batchId,
+    p_confirmation_name: confirmationName,
+  });
+
+  if (error || !data) {
+    return {
+      success: false,
+      error: error?.message ?? "Failed to delete batch.",
+    };
+  }
+
+  const res = data as {
+    mode?: "hard_delete" | "soft_delete";
+    removed_enrollments?: number;
+    preserved_attendance_sessions?: number;
+  };
+
+  revalidatePath("/batches");
+  revalidatePath(`/batches/${batchId}`);
+  revalidatePath("/admin/dashboard");
+  revalidatePath("/admin/classes");
+  revalidatePath("/students");
+  revalidatePath("/student/batches");
+  revalidatePath("/student/dashboard");
+  revalidatePath("/teacher/dashboard");
+
+  return {
+    success: true,
+    data: {
+      mode: res.mode ?? "soft_delete",
+      removedEnrollments: res.removed_enrollments ?? 0,
+      preservedAttendanceSessions: res.preserved_attendance_sessions ?? 0,
+    },
+  };
 }
