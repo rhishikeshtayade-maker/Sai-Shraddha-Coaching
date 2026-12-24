@@ -80,6 +80,21 @@ test("encryptWebPushPayload produces valid RFC 8291 aes128gcm framed ciphertext"
   assert.equal(body[21], 0x04);
 });
 
+test("base64UrlToBytes decodes unpadded strings with '-', '_', whitespace, and surrounding quotes", () => {
+  // Raw bytes containing values that encode to '+' and '/' in standard base64
+  const raw = new Uint8Array([0xfb, 0xff, 0xfe, 0x3e, 0xff, 0xef, 0x41]);
+  const b64url = bytesToBase64Url(raw);
+  assert.ok(b64url.includes("-") || b64url.includes("_"));
+
+  const decoded = base64UrlToBytes(`  "${b64url}\n"  `, "test_key");
+  assert.deepEqual(decoded, raw);
+
+  assert.throws(
+    () => base64UrlToBytes("!!!invalid!!!", "bad_key"),
+    /Invalid base64url encoding for bad_key/
+  );
+});
+
 test("push dispatch RPC migration and server action wiring are properly configured", () => {
   const sql = fs.readFileSync(
     path.resolve("supabase/migrations/20261224000004_push_subscriptions_dispatch_rpc.sql"),

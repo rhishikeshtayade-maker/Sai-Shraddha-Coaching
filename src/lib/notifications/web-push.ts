@@ -41,13 +41,22 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return copy.buffer;
 }
 
-export function base64UrlToBytes(base64Url: string): Uint8Array {
-  const normalized = base64Url
+export function base64UrlToBytes(base64Url: string, label = "value"): Uint8Array {
+  const cleaned = base64Url
     .trim()
+    .replace(/^['"]+|['"]+$/g, "")
+    .replace(/\s+/g, "")
     .replace(/-/g, "+")
-    .replace(/_/g, "/");
-  const padding = "=".repeat((4 - (normalized.length % 4)) % 4);
-  const binary = atob(normalized + padding);
+    .replace(/_/g, "/")
+    .replace(/=+$/g, "");
+
+  if (!cleaned || cleaned.length % 4 === 1 || !/^[A-Za-z0-9+/]+$/.test(cleaned)) {
+    throw new Error(`Invalid base64url encoding for ${label} (length=${cleaned.length}).`);
+  }
+
+  const paddedLength = Math.ceil(cleaned.length / 4) * 4;
+  const padded = cleaned.padEnd(paddedLength, "=");
+  const binary = atob(padded);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) {
     bytes[i] = binary.charCodeAt(i);
@@ -97,8 +106,8 @@ export async function createVapidAuthHeader(params: {
   expirationSeconds?: number;
 }): Promise<string> {
   const origin = new URL(params.endpoint).origin;
-  const pubBytes = base64UrlToBytes(params.publicKey);
-  const privBytes = base64UrlToBytes(params.privateKey);
+  const pubBytes = base64UrlToBytes(params.publicKey, "VAPID_PUBLIC_KEY");
+  const privBytes = base64UrlToBytes(params.privateKey, "VAPID_PRIVATE_KEY");
 
   if (pubBytes.byteLength !== 65 || pubBytes[0] !== 0x04) {
     throw new Error("Invalid VAPID public key format (expected 65-byte uncompressed P-256 key).");
@@ -159,8 +168,8 @@ export async function encryptWebPushPayload(params: {
   auth: string;
 }): Promise<Uint8Array> {
   const encoder = new TextEncoder();
-  const uaPublicBytes = base64UrlToBytes(params.p256dh);
-  const authSecret = base64UrlToBytes(params.auth);
+  const uaPublicBytes = base64UrlToBytes(params.p256dh, "p256dh");
+  const authSecret = base64UrlToBytes(params.auth, "auth");
 
   if (uaPublicBytes.byteLength !== 65 || uaPublicBytes[0] !== 0x04) {
     throw new Error("Invalid subscriber p256dh key.");

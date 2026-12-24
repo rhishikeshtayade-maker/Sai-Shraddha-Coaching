@@ -529,12 +529,10 @@ export async function publishTestResultsAction(
         .filter((row): row is NonNullable<typeof row> => row !== null);
 
       if (notifRows.length > 0) {
-        const { error: notifError } = await access.supabase
-          .from("notifications")
-          .upsert(notifRows, {
-            onConflict: "recipient_profile_id,dedupe_key",
-            ignoreDuplicates: true,
-          });
+        const { error: notifError } = await access.supabase.rpc(
+          "insert_institute_notifications",
+          { p_rows: notifRows }
+        );
         if (notifError) {
           console.error(
             "[tests:notifications] publish insert failed:",
@@ -822,12 +820,10 @@ export async function saveOfflineExamMarksAction(
         .filter((row): row is NonNullable<typeof row> => row !== null);
 
       if (notifRows.length > 0) {
-        const { error: notifError } = await access.supabase
-          .from("notifications")
-          .upsert(notifRows, {
-            onConflict: "recipient_profile_id,dedupe_key",
-            ignoreDuplicates: true,
-          });
+        const { error: notifError } = await access.supabase.rpc(
+          "insert_institute_notifications",
+          { p_rows: notifRows }
+        );
         if (notifError) {
           console.error(
             "[tests:notifications] offline publish insert failed:",

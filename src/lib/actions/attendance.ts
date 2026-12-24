@@ -118,12 +118,10 @@ export async function submitBatchAttendanceAction(
           .filter((row): row is NonNullable<typeof row> => row !== null);
 
         if (notificationRows.length > 0) {
-          const { error: notifError } = await auth.supabase
-            .from("notifications")
-            .upsert(notificationRows, {
-              onConflict: "recipient_profile_id,dedupe_key",
-              ignoreDuplicates: true,
-            });
+          const { error: notifError } = await auth.supabase.rpc(
+            "insert_institute_notifications",
+            { p_rows: notificationRows }
+          );
 
           if (notifError) {
             console.error(
@@ -267,19 +265,17 @@ export async function correctAttendanceRecordAction(
           batchName: batchRow?.name ?? null,
         });
 
-        const { error: notifError } = await auth.supabase
-          .from("notifications")
-          .upsert(
-            {
-              institute_id: auth.instituteId,
-              recipient_profile_id: studentRow.profile_id,
-              ...built,
-            },
-            {
-              onConflict: "recipient_profile_id,dedupe_key",
-              ignoreDuplicates: true,
-            }
-          );
+        const { error: notifError } = await auth.supabase.rpc(
+          "insert_institute_notifications",
+          {
+            p_rows: [
+              {
+                recipient_profile_id: studentRow.profile_id,
+                ...built,
+              },
+            ],
+          }
+        );
 
         if (notifError) {
           console.error(

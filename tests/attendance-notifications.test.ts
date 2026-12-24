@@ -66,14 +66,19 @@ test("in-app notifications migration defines RLS, unique dedupe key, and unread 
   assert.doesNotMatch(sql, /ALTER TABLE public\.parent_student_links\b/i);
 });
 
-test("attendance action upserts deduplicated notifications and never fails attendance save on error", () => {
+test("attendance action dispatches deduplicated notifications via RPC and never fails attendance save on error", () => {
   const source = fs.readFileSync(ATTENDANCE_ACTION_PATH, "utf8");
 
   assert.match(source, /buildAttendanceNotification\(/);
-  assert.match(source, /onConflict:\s*"recipient_profile_id,dedupe_key"/);
-  assert.match(source, /ignoreDuplicates:\s*true/);
+  assert.match(source, /insert_institute_notifications/);
   assert.match(source, /\[attendance:notifications\]/);
   assert.match(source, /console\.error/);
+
+  const rpcSql = fs.readFileSync(
+    path.resolve("supabase/migrations/20261224000005_notifications_insert_rls.sql"),
+    "utf8"
+  );
+  assert.match(rpcSql, /ON CONFLICT \(recipient_profile_id, dedupe_key\) DO NOTHING/);
 });
 
 test("NotificationBell uses formatDateTimeIST, Mark all as read, and is wired into StudentShell", () => {

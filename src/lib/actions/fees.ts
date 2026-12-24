@@ -239,19 +239,17 @@ export async function recordStudentPaymentAction(
             receiptNumber: res.receipt_number,
             paymentDate: v.paymentDate,
           });
-          const { error: notifError } = await auth.supabase
-            .from("notifications")
-            .upsert(
-              {
-                institute_id: auth.instituteId,
-                recipient_profile_id: studentRow.profile_id,
-                ...built,
-              },
-              {
-                onConflict: "recipient_profile_id,dedupe_key",
-                ignoreDuplicates: true,
-              }
-            );
+          const { error: notifError } = await auth.supabase.rpc(
+            "insert_institute_notifications",
+            {
+              p_rows: [
+                {
+                  recipient_profile_id: studentRow.profile_id,
+                  ...built,
+                },
+              ],
+            }
+          );
           if (notifError) {
             console.error(
               "[fees:notifications] payment insert failed:",
@@ -367,19 +365,17 @@ export async function sendFeeReminderAction(
     structureName: fs?.name ?? null,
   });
 
-  const { error: notifError } = await auth.supabase
-    .from("notifications")
-    .upsert(
-      {
-        institute_id: auth.instituteId,
-        recipient_profile_id: studentRow.profile_id,
-        ...built,
-      },
-      {
-        onConflict: "recipient_profile_id,dedupe_key",
-        ignoreDuplicates: true,
-      }
-    );
+  const { error: notifError } = await auth.supabase.rpc(
+    "insert_institute_notifications",
+    {
+      p_rows: [
+        {
+          recipient_profile_id: studentRow.profile_id,
+          ...built,
+        },
+      ],
+    }
+  );
 
   if (notifError) {
     return {
